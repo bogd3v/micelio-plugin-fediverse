@@ -25,7 +25,7 @@ const COLUMN_LENGTH = 255
  * A follower as the archive holds it: the minimum that restores the follower or its block. No
  * avatar, no unreachable flag, no date and no key: the new site learns them again.
  */
-export interface ArchivedFollower {
+interface ArchivedFollower {
   actorId: string
   handle: string | null
   name: string | null
@@ -97,7 +97,7 @@ function parseFollowers(entries: ExportEntry[]): unknown[] {
  * says. An entry that is not a follower (no usable `actorId`, no boolean `blocked`) is skipped;
  * the other fields are cleaned as when they come from a remote server.
  */
-export async function importFollowers(
+async function importFollowers(
   strapi: Core.Strapi,
   site: ExtensionSite,
   entries: ExportEntry[]

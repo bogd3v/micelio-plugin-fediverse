@@ -10,13 +10,13 @@ import { sendProblem } from '../utils/problem'
 import { inSite } from './sites'
 
 /** The codes of the two locks, which the HTTP layer answers as a `409` problem detail. */
-export type SiteLockCode = Extract<
+type SiteLockCode = Extract<
   FederationProblemCode,
   'username-locked' | 'identifier-locked' | 'identifier-taken'
 >
 
 /** The name `isSiteLockError` reads in the body Strapi gives a refused write. */
-export const SITE_LOCK_ERROR = 'SiteLockedError'
+const SITE_LOCK_ERROR = 'SiteLockedError'
 
 /**
  * The `ApplicationError` class of the Strapi that runs the plugin. Strapi's error handler tells

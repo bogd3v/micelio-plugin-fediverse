@@ -22,7 +22,7 @@ export interface FederateResult {
 }
 
 /** The colour family of the status badge. */
-export type Tone = 'neutral' | 'success' | 'danger'
+type Tone = 'neutral' | 'success' | 'danger'
 
 /** How to present the state: message ids (see `translations/en.json`) and what to show with them. */
 export interface StatusView {

@@ -8,4 +8,4 @@ async function getPublicRole() {
   return getRole('public')
 }
 
-export { getRole, getPublicRole }
+export { getPublicRole }

@@ -4,7 +4,7 @@ import type { RetryPolicy } from '@fedify/fedify'
 import type { Activity } from '@fedify/fedify/vocab'
 
 /** The retry policy's answer: the delay before the next attempt, or `null` when it gives up. */
-export type RetryDelay = ReturnType<RetryPolicy>
+type RetryDelay = ReturnType<RetryPolicy>
 
 /** An outbox message as the plugin reads it: the fields that identify the delivery. */
 export interface OutboxMessageSummary {

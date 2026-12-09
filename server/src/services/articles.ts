@@ -171,7 +171,7 @@ export function parseFrontendArticleUrl(
 }
 
 /** documentId of the published article behind a frontend URL, or null. */
-export async function findArticleDocumentIdByUrl(
+async function findArticleDocumentIdByUrl(
   strapi: Core.Strapi,
   value: string
 ): Promise<string | null> {
@@ -233,7 +233,7 @@ function link(text: string, href: string | null | undefined, rel = 'nofollow noo
  * such as CC BY require it wherever the image is shared, remote timelines
  * included. Null when there is no credit.
  */
-export function formatCreditHtml(
+function formatCreditHtml(
   credit: ImageCreditRow | null | undefined,
   locale: string | null
 ): string | null {

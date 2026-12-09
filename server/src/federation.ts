@@ -114,9 +114,7 @@ export async function buildActor(
  * by a previous run are picked up even before the first request. `getFederation`
  * keeps one per Strapi instance.
  */
-export function createFediverseFederation(
-  setup: FederationSetup
-): Federation<FediverseContextData> {
+function createFediverseFederation(setup: FederationSetup): Federation<FediverseContextData> {
   const { log, origin, backend } = setup
   const queue = new ObservedMessageQueue(backend.queue, {
     encryptionKey: setup.encryptionKey,

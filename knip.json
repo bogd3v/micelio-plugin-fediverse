@@ -1,0 +1,11 @@
+{
+  "entry": [
+    "server/src/index.ts",
+    "admin/src/index.ts",
+    "scripts/release/version.mjs",
+    "test/**/*.test.ts",
+    "test/app/**/*.{js,ts}"
+  ],
+  "include": ["exports", "types"],
+  "tags": ["-public"]
+}

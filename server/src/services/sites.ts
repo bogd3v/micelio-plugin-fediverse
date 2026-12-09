@@ -13,7 +13,7 @@ export function inSite(site: string): { site: { documentId: string } } {
  *
  * @throws `Error` when no site exists yet. After the boot there is always one: the core creates it.
  */
-export async function defaultSite(strapi: Core.Strapi): Promise<string> {
+async function defaultSite(strapi: Core.Strapi): Promise<string> {
   const row = (await strapi.db.query(SITE_UID).findOne({
     where: { isDefault: true },
     select: ['documentId'],

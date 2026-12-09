@@ -13,7 +13,7 @@ import {
 const ROUTE_PREFIX = '/fediverse-panel/articles'
 
 /** What the panel can be showing. */
-export type PanelData =
+type PanelData =
   | { kind: 'loading' }
   | { kind: 'ready'; federation: ArticleFederation }
   | { kind: 'off' }

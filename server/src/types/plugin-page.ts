@@ -1,7 +1,7 @@
 /** What the plugin page of the admin shows and sends. */
 
 /** The diagnostics, in the order the page shows them. */
-export type DiagnosticId =
+type DiagnosticId =
   'public-url' | 'actor-key' | 'webfinger' | 'backend' | 'followers' | 'inbox-refusals'
 
 /**

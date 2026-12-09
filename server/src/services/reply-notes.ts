@@ -158,7 +158,7 @@ function decodeSanitizedText(text: string): string {
  * The text is a moderator's plain text, shown as text on the site; here too, any markup in it is
  * escaped and not sent as markup.
  */
-export function commentToHtml(text: string): string {
+function commentToHtml(text: string): string {
   return decodeSanitizedText(text)
     .replace(/\r\n?/g, '\n')
     .trim()

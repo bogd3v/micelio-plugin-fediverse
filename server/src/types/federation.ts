@@ -20,7 +20,7 @@ export interface FederationBackend {
 }
 
 /** What Fedify's `origin` option takes: the web origin alone, or the handle host split from it. */
-export type FederationOriginOption = string | { handleHost: string; webOrigin: string }
+type FederationOriginOption = string | { handleHost: string; webOrigin: string }
 
 /** What `createFediverseFederation` needs besides the dispatchers it registers itself. */
 export interface FederationSetup {

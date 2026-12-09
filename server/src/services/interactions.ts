@@ -18,7 +18,7 @@ function query(strapi: Core.Strapi) {
  * (used here) can insert duplicates. (type, actor, article) is folded into one
  * key that the deduplication below is built on.
  */
-export function interactionKey(type: InteractionType, actorId: string, documentId: string): string {
+function interactionKey(type: InteractionType, actorId: string, documentId: string): string {
   return `${type}|${actorId}|${documentId}`
 }
 
