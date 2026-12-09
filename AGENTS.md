@@ -10,15 +10,17 @@ The rules shared by every Micelio repository live in [`docs/engineering-standard
 
 ```bash
 npm ci
-npm run check            # typecheck, lint, format:check, test, lint:licenses and lint:standard
+npm run check            # typecheck, lint, format:check, test:coverage, lint:licenses, lint:standard and lint:unused
 npm run build            # bundles server/src and admin/src to dist/ (esbuild, scripts/build.mjs)
 npm run dev              # the same, rebuilding on change
 npm test                 # builds, then runs the suites; one suite: npx vitest run test/fediverse.test.ts
+npm run test:coverage    # the same suites with v8 coverage; fails below the floor in vitest.config.mts
+npm run lint:unused      # knip: fails on an export or exported type that nothing imports (knip.json)
 ```
 
 Two suites run only with a PostgreSQL server: `TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres npm test` (the queue tests, `test/fediverse-queue-postgres.test.ts` and `test/fediverse-delivery-restart.test.ts`).
 
-The `test` script sets `UV_THREADPOOL_SIZE=64`: Vitest runs one worker per core in one process, they share libuv's 4-thread pool, and the Strapi boots of the suite compete for it until deliveries time out. The variable must be in the process environment (the script); set in `vitest.config.mts` it is too late. A single suite run with `npx vitest run` does not need it.
+The `test` and `test:coverage` scripts set `UV_THREADPOOL_SIZE=64`: Vitest runs one worker per core in one process, they share libuv's 4-thread pool, and the Strapi boots of the suite compete for it until deliveries time out. The variable must be in the process environment (the script); set in `vitest.config.mts` it is too late. A single suite run with `npx vitest run` does not need it.
 
 ## Structure
 

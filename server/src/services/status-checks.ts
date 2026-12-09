@@ -42,7 +42,7 @@ function toCheck(diagnostic: Diagnostic): Check {
  * The checks of one site for the Status page: the public address, the actor key and WebFinger.
  * The figures (followers, refusals, backend) stay on the plugin page.
  */
-export async function statusChecksOf(strapi: Core.Strapi, site: ExtensionSite): Promise<Check[]> {
+async function statusChecksOf(strapi: Core.Strapi, site: ExtensionSite): Promise<Check[]> {
   return (await runSiteChecks(strapi, site.documentId)).map(toCheck)
 }
 

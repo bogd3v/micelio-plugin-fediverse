@@ -3,7 +3,7 @@
 import type { FederatedActivityType, FederatedArticleStatus } from './federated-articles'
 
 /** Why an article cannot be federated now; stable, a client branches on it. */
-export type FederateBlocker = 'locale-not-federated' | 'article-not-published'
+type FederateBlocker = 'locale-not-federated' | 'article-not-published'
 
 /** The error codes of the admin routes; stable, a client branches on them. */
 export type FederationProblemCode =
@@ -19,7 +19,7 @@ export type FederationProblemCode =
   | 'identifier-taken'
 
 /** Fediverse interactions with one article; blocked actors do not count. */
-export interface FederationCounts {
+interface FederationCounts {
   likes: number
   boosts: number
   /** Approved replies that are not removed. */

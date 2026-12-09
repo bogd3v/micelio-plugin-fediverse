@@ -55,12 +55,12 @@ export function unsubscribe(): void {
 }
 
 /** A copy of the events recorded since boot or the last `clear`. */
-export function getEvents(): TrackedLifecycleEvent[] {
+function getEvents(): TrackedLifecycleEvent[] {
   return [...events]
 }
 
 /** Forgets the recorded events. */
-export function clear(): void {
+function clear(): void {
   events.length = 0
 }
 

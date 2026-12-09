@@ -245,7 +245,7 @@ export async function verifyStoredActorKey(
  * Returns a site's persisted JWK entries as stored, private keys encrypted
  * (test/debug helper; also lets tests prove persistence without re-deriving keys).
  */
-export async function getStoredKeyPairEntries(
+async function getStoredKeyPairEntries(
   strapi: Core.Strapi,
   siteId?: string
 ): Promise<StoredKeyPair[] | null> {

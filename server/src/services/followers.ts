@@ -250,7 +250,7 @@ export async function countFollowers(
 }
 
 /** Most followers the plugin page lists; a remote party can add rows, so the answer is bounded. */
-export const FOLLOWER_ROWS_LIMIT = 500
+const FOLLOWER_ROWS_LIMIT = 500
 
 /**
  * Followers and blocked actors of a site for the plugin page, newest first, up to

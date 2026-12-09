@@ -48,10 +48,12 @@
     "lint:fix": "eslint . --fix",
     "lint:licenses": "node scripts/check-licenses.mjs",
     "lint:standard": "micelio-lint-standard",
+    "lint:unused": "knip",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "UV_THREADPOOL_SIZE=64 vitest run",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run lint:licenses && npm run lint:standard"
+    "test:coverage": "UV_THREADPOOL_SIZE=64 vitest run --coverage",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage && npm run lint:licenses && npm run lint:standard && npm run lint:unused"
   },
   "dependencies": {
     "@fedify/fedify": "2.4.4",
@@ -80,9 +82,11 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^18.3.31",
     "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.0",
     "better-sqlite3": "12.11.1",
     "esbuild": "^0.28.0",
     "eslint": "^10.12.0",
+    "knip": "^6.48.0",
     "pg": "^8.23.1",
     "prettier": "^3.9.10",
     "react": "^18.3.1",
