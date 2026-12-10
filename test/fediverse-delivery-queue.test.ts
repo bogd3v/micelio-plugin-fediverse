@@ -122,7 +122,7 @@ describe('Fediverse federation (delivery queue)', () => {
         // POST was the third refusal and its second knock was accepted.
         const row = await waitUntil(async () => {
           const current = await rowOf(documentId)
-          return current != null && current.attempts >= 2 ? current : null
+          return current !== null && current !== undefined && current.attempts >= 2 ? current : null
         })
         expect(remote.inboxAttempts).toBe(4)
         expect(deliveriesOf('Create')).toHaveLength(1)

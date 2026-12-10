@@ -31,7 +31,7 @@ const failed = (id: Diagnostic['id'], code: DiagnosticFailure): Diagnostic => ({
 })
 
 function checkPublicUrl(origin: string | undefined): Diagnostic {
-  if (origin == null) return failed('public-url', 'url-missing')
+  if (origin === null || origin === undefined) return failed('public-url', 'url-missing')
   return origin.startsWith('https://')
     ? ok('public-url', origin)
     : failed('public-url', 'url-not-https')
@@ -66,7 +66,7 @@ async function checkWebFinger(
   origin: string | undefined,
   siteId?: string
 ): Promise<Diagnostic> {
-  if (origin == null) return failed('webfinger', 'webfinger-skipped')
+  if (origin === null || origin === undefined) return failed('webfinger', 'webfinger-skipped')
   const site = siteId ? await actorSiteOf(strapi, siteId) : await defaultActorSite(strapi)
   const host = handleHostOf(site ?? { hosts: [] }, origin)
   const subject = `acct:${await getActorUsername(strapi, siteId)}@${host}`

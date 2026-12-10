@@ -89,7 +89,9 @@ export async function sendToFollowers(
   identifier?: string
 ): Promise<FanOut> {
   const followers = await listFollowers(strapi, { site: await resolveSite(strapi, site) })
-  const reachable = followers.filter((follower) => follower.unreachableSince == null)
+  const reachable = followers.filter(
+    (follower) => follower.unreachableSince === null || follower.unreachableSince === undefined
+  )
   const skipped = followers.length - reachable.length
   if (reachable.length === 0 && extra.length === 0) return { queued: 0, skipped }
 
@@ -146,7 +148,7 @@ async function isDefaultLocale(strapi: Core.Strapi, event: EntryEvent): Promise<
 
 /** Whether the locale of an event is the default one (a missing locale counts as the default). */
 async function isDefault(strapi: Core.Strapi, locale: string | null | undefined): Promise<boolean> {
-  return locale == null || locale === (await getDefaultLocale(strapi))
+  return locale === null || locale === undefined || locale === (await getDefaultLocale(strapi))
 }
 
 /** What `federateArticle` did. */
@@ -173,7 +175,7 @@ export async function federateArticle(
   changedAt?: string
 ): Promise<FederateOutcome> {
   const found = await findPublishedArticle(strapi, documentId)
-  if (found == null) return { status: 'not-federable' }
+  if (found === null || found === undefined) return { status: 'not-federable' }
   const row = await findFederatedArticle(strapi, documentId, site)
   const type = activityTypeFor(row)
   // `updated` never goes back: a change no published row records (a translation left the map)
@@ -181,15 +183,20 @@ export async function federateArticle(
   // from rows that are older than that. A receiving server drops an edit that is not newer than
   // the one it holds.
   const lastUpdateAt =
-    row?.lastActivityAt != null && row.status !== 'deleted' && row.lastActivityType === 'Update'
+    row?.lastActivityAt !== null &&
+    row?.lastActivityAt !== undefined &&
+    row.status !== 'deleted' &&
+    row.lastActivityType === 'Update'
       ? new Date(row.lastActivityAt).toISOString()
       : undefined
   const floor = [changedAt, lastUpdateAt]
-    .filter((value): value is string => value != null)
+    .filter((value): value is string => value !== null && value !== undefined)
     .sort()
     .pop()
   const record =
-    floor != null && (found.updatedAt == null || floor > found.updatedAt)
+    floor !== null &&
+    floor !== undefined &&
+    (found.updatedAt === null || found.updatedAt === undefined || floor > found.updatedAt)
       ? { ...found, updatedAt: floor }
       : found
 
@@ -240,11 +247,11 @@ export async function retryFailedDelivery(
   site?: string
 ): Promise<RetryOutcome> {
   const row = await findFederatedArticle(strapi, documentId, site)
-  if (row == null || row.status !== 'failed') return { status: 'not-failed' }
+  if (row === null || row === undefined || row.status !== 'failed') return { status: 'not-failed' }
 
   if (
     row.lastActivityType === 'Delete' &&
-    (await findPublishedArticle(strapi, documentId)) == null
+    ((await findPublishedArticle(strapi, documentId)) ?? null) === null
   ) {
     const ctx = createContext(strapi)
     const fanOut = await sendRecorded(
@@ -314,7 +321,7 @@ async function retractArticle(
   if (!(await isFederated(strapi, documentId, site))) return
 
   // Deleting a draft-only revision must not retract a version that is still live.
-  if ((await findPublishedArticle(strapi, documentId)) != null) return
+  if (((await findPublishedArticle(strapi, documentId)) ?? null) !== null) return
 
   const ctx = createContext(strapi)
   const fanOut = await sendRecorded(
@@ -360,13 +367,18 @@ async function onRemoved(
   const documentId = event.entry?.documentId
   if (!documentId) return
   const isDefaultEvent = await isDefaultLocale(strapi, event)
-  if (!isDefaultEvent && fromDelete && event.entry?.publishedAt == null) return
+  if (
+    !isDefaultEvent &&
+    fromDelete &&
+    (event.entry?.publishedAt === null || event.entry?.publishedAt === undefined)
+  )
+    return
   // Strapi emits `entry.delete` once per stored version of the document (the draft and the
   // published one), at once: the second waits for the first, whose row then says `deleted`
   // (or, for a translation, whose `Update` already leaves it out of the map).
   const key = `${documentId}:${event.entry?.locale ?? ''}`
   const running = removing.get(key)
-  if (running != null) {
+  if (running !== null && running !== undefined) {
     await running
     return
   }
@@ -448,7 +460,7 @@ async function sendProfileUpdate(strapi: Core.Strapi, site?: string): Promise<vo
   const actorSite = site
     ? await actorSiteOf(strapi, site)
     : (await listActorSites(strapi)).find((candidate) => candidate.isDefault)
-  if (actorSite?.identifier == null) return
+  if (actorSite?.identifier === null || actorSite?.identifier === undefined) return
   const ctx = createContext(strapi)
   const actor = await buildActor(ctx, actorSite.identifier)
   const fingerprint = createHash('sha256')
@@ -478,7 +490,8 @@ async function sendProfileUpdate(strapi: Core.Strapi, site?: string): Promise<vo
 /** The `global` single type gives every actor its avatar and name fallbacks: each one is checked. */
 async function onGlobalChanged(strapi: Core.Strapi): Promise<void> {
   for (const site of await listActorSites(strapi)) {
-    if (site.identifier != null) await onProfileChanged(strapi, site.documentId)
+    if (site.identifier !== null && site.identifier !== undefined)
+      await onProfileChanged(strapi, site.documentId)
   }
 }
 

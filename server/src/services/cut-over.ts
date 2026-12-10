@@ -29,7 +29,7 @@ function previousHandleHost(): { host: string; source: string } | null {
   const configured = process.env[HANDLE_HOST_VARIABLE]?.trim()
   if (configured) {
     const host = bareHost(configured)
-    if (host == null) {
+    if (host === null || host === undefined) {
       throw new Error(
         `[fediverse] ${HANDLE_HOST_VARIABLE} must be a host such as "example.com", without a scheme, a port or a path (got "${configured}")`
       )
@@ -152,7 +152,7 @@ export async function runCutOver(strapi: Core.Strapi): Promise<void> {
 
   const sites = await listActorSites(strapi)
   const site = sites.find((candidate) => candidate.isDefault)
-  if (site == null) return
+  if (site === null || site === undefined) return
 
   const hosts = pinnedHosts(strapi, sites, site)
   if (JSON.stringify(hosts) !== JSON.stringify(site.hosts)) {

@@ -37,7 +37,8 @@ export function threadFetcher(ctx: InboxContext<FediverseContextData>): ThreadFe
         return null
       }
       // Our own ids that matched nothing stored are not fetched back from ourselves.
-      if (!['http:', 'https:'].includes(url.protocol) || ctx.parseUri(url) != null) return null
+      if (!['http:', 'https:'].includes(url.protocol) || (ctx.parseUri(url) ?? null) !== null)
+        return null
 
       let note: unknown
       try {
@@ -56,7 +57,14 @@ export function threadFetcher(ctx: InboxContext<FediverseContextData>): ThreadFe
         )
         return null
       }
-      if (!(note instanceof Note) || note.id == null || note.attributionId == null) return null
+      if (
+        !(note instanceof Note) ||
+        note.id === null ||
+        note.id === undefined ||
+        note.attributionId === null ||
+        note.attributionId === undefined
+      )
+        return null
       // The note's server vouches only for its own ids and actors, as the signature
       // does for a delivered note; a redirect to another host is refused above.
       if (note.id.origin !== url.origin || note.attributionId.origin !== url.origin) return null

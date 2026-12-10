@@ -53,7 +53,7 @@ describe('Update(Person) of a site, one turn at a time', () => {
     await waitUntil(() => named('Only name'))
     await waitUntil(async () => {
       const now = await store.get({ key })
-      return now != null && now !== stored
+      return now !== null && now !== undefined && now !== stored
     })
     const before = profileUpdates().length
 

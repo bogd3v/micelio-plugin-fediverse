@@ -55,7 +55,13 @@ async function authorRecipient(
     identifier: await defaultIdentifier(strapi),
   })
   const actor = (await ctx.lookupObject(target.remoteAuthorId, { documentLoader })) as Actor | null
-  if (actor?.id == null || actor.inboxId == null) return null
+  if (
+    actor?.id === null ||
+    actor?.id === undefined ||
+    actor.inboxId === null ||
+    actor.inboxId === undefined
+  )
+    return null
   return { id: actor.id, inboxId: actor.inboxId, endpoints: actor.endpoints }
 }
 
@@ -75,9 +81,9 @@ async function authorRecipient(
  */
 async function syncReply(strapi: Core.Strapi, id: number, textChanged: boolean): Promise<void> {
   const comment = await loadReplyComment(strapi, { id })
-  if (comment == null) return
+  if (comment === null || comment === undefined) return
   const target = await resolveReplyTarget(strapi, comment)
-  if (target == null) return
+  if (target === null || target === undefined) return
   await sendForState(strapi, comment, target, textChanged)
 }
 
@@ -89,13 +95,16 @@ async function sendForState(
 ): Promise<void> {
   const ctx = createContext(strapi)
   const visible = isNoteVisible(comment)
-  const live = comment.fediverseNoteUri != null && comment.fediverseNoteRetracted !== true
+  const live =
+    comment.fediverseNoteUri !== null &&
+    comment.fediverseNoteUri !== undefined &&
+    comment.fediverseNoteRetracted !== true
 
   let kind: 'create' | 'update' | 'delete' | null = null
   if (visible && !live) kind = 'create'
   else if (!visible && live) kind = 'delete'
   else if (visible && live && textChanged) kind = 'update'
-  if (kind == null) return
+  if (kind === null || kind === undefined) return
 
   const comments = strapi.db.query(COMMENT_UID)
   const noteUri = ctx.getObjectUri(Note, { documentId: comment.documentId }).href
@@ -112,7 +121,7 @@ async function sendForState(
 
   try {
     const recipient = await authorRecipient(ctx, target)
-    if (recipient == null && target.deliverToAuthor) {
+    if ((recipient === null || recipient === undefined) && target.deliverToAuthor) {
       strapi.log.warn(
         `[fediverse] the remote author of reply ${comment.documentId} could not be resolved; it goes to the followers only`
       )
@@ -173,7 +182,7 @@ async function retractBeforeDelete(
   strapi: Core.Strapi,
   where: Record<string, unknown> | undefined
 ): Promise<void> {
-  if (where == null) return
+  if (where === null || where === undefined) return
   const rows = (await strapi.db.query(COMMENT_UID).findMany({
     where: { $and: [where, { fediverseNoteUri: { $notNull: true } }] },
     select: ['id'],
@@ -181,9 +190,10 @@ async function retractBeforeDelete(
   })) as Array<{ id: number }>
   for (const { id } of rows) {
     const comment = await loadReplyComment(strapi, { id })
-    if (comment == null || comment.fediverseNoteRetracted === true) continue
+    if (comment === null || comment === undefined || comment.fediverseNoteRetracted === true)
+      continue
     const target = await resolveReplyTarget(strapi, comment)
-    if (target == null) continue
+    if (target === null || target === undefined) continue
     inBackground(strapi, () =>
       inTurn(id, () => sendForState(strapi, { ...comment, removed: true }, target, false))
     )

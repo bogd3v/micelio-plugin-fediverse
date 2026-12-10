@@ -52,7 +52,9 @@ export default ({
       select: ['documentId', 'title', 'publishedAt'],
       where: { documentId: { $in: documentIds }, locale: await getDefaultLocale(strapi) },
     })) as Array<{ documentId: string; title: string | null; publishedAt: string | null }>
-    for (const article of articles.filter((row) => row.publishedAt != null)) {
+    for (const article of articles.filter(
+      (row) => row.publishedAt !== null && row.publishedAt !== undefined
+    )) {
       titles.set(article.documentId, article.title)
     }
     for (const article of articles) {
@@ -64,7 +66,8 @@ export default ({
   /** The site the request is for (`?site=<slug>`, else the default one); answers `404` when unknown. */
   async function siteOf(ctx: Context): Promise<string | null> {
     const site = await siteOfRequest(strapi, ctx)
-    if (site == null) sendProblem(ctx, 404, 'unknown-site', 'There is no such site.')
+    if (site === null || site === undefined)
+      sendProblem(ctx, 404, 'unknown-site', 'There is no such site.')
     return site
   }
 
@@ -72,7 +75,7 @@ export default ({
     return async (ctx) => {
       if (!allowed(ctx, PERMISSION_MANAGE)) return
       const site = await siteOf(ctx)
-      if (site == null) return
+      if (site === null || site === undefined) return
       if (!(await setActorBlocked(strapi, ctx.params.documentId, blocked, site))) {
         sendProblem(ctx, 404, 'follower-not-found', 'There is no such follower.')
         return
@@ -85,14 +88,14 @@ export default ({
     async diagnostics(ctx) {
       if (!allowed(ctx, PERMISSION_READ)) return
       const site = await siteOf(ctx)
-      if (site == null) return
+      if (site === null || site === undefined) return
       ctx.body = { checks: await runDiagnostics(strapi, site) }
     },
 
     async followers(ctx) {
       if (!allowed(ctx, PERMISSION_READ)) return
       const site = await siteOf(ctx)
-      if (site == null) return
+      if (site === null || site === undefined) return
       const rows = await listFollowerRows(strapi, site)
       const followers: FollowerRow[] = rows.map((row) => ({
         documentId: row.documentId,
@@ -111,7 +114,7 @@ export default ({
     async failures(ctx) {
       if (!allowed(ctx, PERMISSION_READ)) return
       const site = await siteOf(ctx)
-      if (site == null) return
+      if (site === null || site === undefined) return
       const rows = await listFailedRows(strapi, FAILURES_LIMIT, site)
       const titles = await titlesOf(rows.map((row) => row.articleDocumentId))
       const failures: FailureRow[] = rows.map((row) => ({
@@ -128,7 +131,7 @@ export default ({
     async retry(ctx) {
       if (!allowed(ctx, PERMISSION_MANAGE)) return
       const site = await siteOf(ctx)
-      if (site == null) return
+      if (site === null || site === undefined) return
       let outcome
       try {
         outcome = await retryFailedDelivery(strapi, ctx.params.documentId, site)

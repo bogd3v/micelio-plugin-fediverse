@@ -63,7 +63,7 @@ const blank = (value: unknown): string => (typeof value === 'string' ? value.tri
  * out empties it, and the locks must see that.
  */
 function afterWrite(current: string, write: ComponentWrite | null, field: string): string {
-  if (write == null) return ''
+  if (write === null || write === undefined) return ''
   if (field in write) return blank(write[field])
   return write.id === undefined ? '' : current
 }
@@ -163,7 +163,14 @@ async function identifierVerdict(
   const current = blank(stored?.[SECTION_ATTRIBUTE]?.identifier)
   const after = afterWrite(current, data[SECTION_ATTRIBUTE] ?? null, 'identifier')
   if (current !== '' && after !== current) return 'changed'
-  if (current === '' && effective != null && after !== '' && after !== effective) return 'changed'
+  if (
+    current === '' &&
+    effective !== null &&
+    effective !== undefined &&
+    after !== '' &&
+    after !== effective
+  )
+    return 'changed'
   const taken =
     after !== '' && sites.some((s) => s.documentId !== documentId && s.identifier === after)
   return taken ? 'taken' : 'ok'

@@ -106,7 +106,8 @@ export async function siteByHandleHost(
   const listed = sites.find((site) => site.hosts.includes(hostname))
   if (listed) return listed
   const origin = publicOrigin()
-  const fallbackFor = origin == null || new URL(origin).hostname === hostname
+  const fallbackFor =
+    origin === null || origin === undefined || new URL(origin).hostname === hostname
   return fallbackFor
     ? (sites.find((site) => site.isDefault && site.hosts.length === 0) ?? null)
     : null

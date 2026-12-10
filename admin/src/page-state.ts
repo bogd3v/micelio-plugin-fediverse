@@ -46,7 +46,7 @@ export function fixMessageId(check: Check): string | null {
  * @returns A message id to translate, or the plain text to show.
  */
 export function checkValue(check: Check): { messageId: string } | { text: string } | null {
-  if (check.value == null) return null
+  if (check.value === null || check.value === undefined) return null
   if (check.id === 'backend') return { messageId: `fediverse.page.backend.${check.value}` }
   return { text: String(check.value) }
 }

@@ -292,7 +292,7 @@ export async function setActorBlocked(
   const row = (await query(strapi).findOne({
     where: { ...inSite(site), documentId },
   })) as FollowerRow | null
-  if (row == null) return false
+  if (row === null || row === undefined) return false
   await query(strapi).updateMany({
     where: { ...inSite(site), actorId: row.actorId },
     data: { blocked },

@@ -582,7 +582,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
           const row = await strapi.db
             .query('plugin::fediverse.follower')
             .findOne({ where: { actorId: remote.actorUrl } })
-          return row == null
+          return row === null || row === undefined
         })
       } finally {
         await remote.close()
@@ -636,7 +636,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
           const gone = await strapi.db
             .query('plugin::fediverse.follower')
             .findOne({ where: { actorId: sentinel.actorUrl } })
-          return gone == null
+          return gone === null || gone === undefined
         })
 
         const kept = await strapi.db
@@ -703,7 +703,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
           const row = await strapi.db
             .query('plugin::fediverse.follower')
             .findOne({ where: { actorId: remote.actorUrl } })
-          return row == null
+          return row === null || row === undefined
         })
       } finally {
         await remote.close()

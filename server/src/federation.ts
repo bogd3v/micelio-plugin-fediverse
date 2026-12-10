@@ -69,7 +69,8 @@ export async function buildActor(
   found?: ActorSite
 ): Promise<Person> {
   const site = found ?? (await siteByIdentifier(ctx.data.strapi, identifier))
-  if (site == null) throw new Error(`[fediverse] no site has the actor identifier "${identifier}"`)
+  if (site === null || site === undefined)
+    throw new Error(`[fediverse] no site has the actor identifier "${identifier}"`)
   const actorUri = ctx.getActorUri(identifier)
   const profile = await getActorProfile(ctx.data.strapi, actorUri.href, site.documentId)
   const keyPairs = await ctx.getActorKeyPairs(identifier)
@@ -80,7 +81,8 @@ export async function buildActor(
   const httpSignatureKey = keyPairs.find(
     (keyPair) => keyPair.privateKey.algorithm.name === 'RSASSA-PKCS1-v1_5'
   )
-  if (httpSignatureKey == null) throw new ActorKeyUnavailableError()
+  if (httpSignatureKey === null || httpSignatureKey === undefined)
+    throw new ActorKeyUnavailableError()
 
   return new AttributedPerson({
     id: actorUri,
@@ -175,7 +177,7 @@ const stopped = new WeakSet<Core.Strapi>()
 function handleOf(strapi: Core.Strapi): FederationHandle {
   if (stopped.has(strapi)) throw new Error('[fediverse] federation is stopped')
   let handle = federations.get(strapi)
-  if (handle == null) {
+  if (handle === null || handle === undefined) {
     const backend = createFederationBackend(strapi)
     handle = {
       backend,
@@ -225,7 +227,7 @@ export function getFederationBackendKind(strapi: Core.Strapi): FederationBackend
  */
 export function startFederationQueue(strapi: Core.Strapi): void {
   const handle = handleOf(strapi)
-  if (handle.worker != null) return
+  if (handle.worker !== null && handle.worker !== undefined) return
   const stop = new AbortController()
   const running = (async () => {
     try {
@@ -245,10 +247,10 @@ export function startFederationQueue(strapi: Core.Strapi): void {
  */
 export async function stopFederation(strapi: Core.Strapi): Promise<void> {
   const handle = federations.get(strapi)
-  if (handle == null) return
+  if (handle === null || handle === undefined) return
   federations.delete(strapi)
   stopped.add(strapi)
-  if (handle.worker != null) {
+  if (handle.worker !== null && handle.worker !== undefined) {
     handle.worker.stop.abort()
     await Promise.race([
       handle.worker.running,

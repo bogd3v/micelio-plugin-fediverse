@@ -38,7 +38,7 @@ export class ActorKeyDecryptionError extends Error {
 
 /** Tells an encrypted envelope from anything else, such as a plain JWK. */
 export function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope {
-  if (value == null || typeof value !== 'object') return false
+  if (value === null || value === undefined || typeof value !== 'object') return false
   const record = value as Record<string, unknown>
   return (
     record.v === 1 &&

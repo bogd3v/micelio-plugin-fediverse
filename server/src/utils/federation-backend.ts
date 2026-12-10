@@ -101,7 +101,13 @@ export function postgresOptions(
 export function createFederationBackend(strapi: Core.Strapi): FederationBackend {
   const setting = strapi.config.get('database.connection') as DatabaseSetting | undefined
   const connection = setting?.connection
-  if (setting?.client == null || !POSTGRES_CLIENTS.includes(setting.client) || connection == null) {
+  if (
+    setting?.client === null ||
+    setting?.client === undefined ||
+    !POSTGRES_CLIENTS.includes(setting.client) ||
+    connection === null ||
+    connection === undefined
+  ) {
     return {
       kind: 'memory',
       kv: new MemoryKvStore(),

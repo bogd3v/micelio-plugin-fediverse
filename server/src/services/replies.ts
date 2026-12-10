@@ -222,7 +222,7 @@ export async function ingestReply(
 
   const parent = await findReplyParent(strapi, reply.inReplyTo, context)
   if (!parent) return ignored(NOT_OUR_CONVERSATION)
-  if ((await findPublishedArticle(strapi, parent.articleId)) == null) {
+  if (((await findPublishedArticle(strapi, parent.articleId)) ?? null) === null) {
     return ignored('article is not published')
   }
 

@@ -21,10 +21,10 @@ export async function extractAvatarUrl(
   actor: Actor | null,
   documentLoader: DocumentLoader
 ): Promise<string | null> {
-  if (actor == null) return null
+  if (actor === null || actor === undefined) return null
   try {
     const icon = await actor.getIcon({ documentLoader, suppressError: true })
-    if (icon == null) return null
+    if (icon === null || icon === undefined) return null
     const url = icon.url instanceof Link ? icon.url.href : icon.url
     return safeRemoteUrl(url, AVATAR_MAX_LENGTH)
   } catch (error) {
