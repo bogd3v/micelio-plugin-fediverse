@@ -24,8 +24,10 @@ jobs:
     if: ${{ github.event_name != 'schedule' }}
     permissions:
       contents: read
-    uses: bogd3v/micelio-engineering/.github/workflows/check.yml@6bdef931d988f8a75a2a164dd93ab109ff7a0d42 # main
+    uses: bogd3v/micelio-engineering/.github/workflows/check.yml@28af85757e65b8660de131a24fa38aca2da9c1b5 # main
     with:
+      test-script: test:coverage
+      unused: true
       licenses: true
       standard: true
       reuse: true
@@ -34,7 +36,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
-    uses: bogd3v/micelio-engineering/.github/workflows/dco.yml@6bdef931d988f8a75a2a164dd93ab109ff7a0d42 # main
+    uses: bogd3v/micelio-engineering/.github/workflows/dco.yml@28af85757e65b8660de131a24fa38aca2da9c1b5 # main
 
   scorecard:
     if: ${{ github.event_name != 'pull_request' }}
@@ -43,7 +45,7 @@ jobs:
       actions: read
       security-events: write
       id-token: write
-    uses: bogd3v/micelio-engineering/.github/workflows/scorecard.yml@6bdef931d988f8a75a2a164dd93ab109ff7a0d42 # main
+    uses: bogd3v/micelio-engineering/.github/workflows/scorecard.yml@28af85757e65b8660de131a24fa38aca2da9c1b5 # main
 
   postgres-suites:
     name: PostgreSQL suites
