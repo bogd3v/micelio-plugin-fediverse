@@ -86,7 +86,7 @@ async function loadSite(strapi: Core.Strapi, site?: string): Promise<LoadedSite 
         ? await strapi.documents(SITE_UID).findOne({ documentId: site, populate })
         : await strapi.documents(SITE_UID).findFirst({ filters: { isDefault: true }, populate })
     ) as (SiteSettings & { isDefault?: boolean | null }) | null
-    if (row == null) return null
+    if (row === null || row === undefined) return null
     const section = (row as Record<string, unknown>)[SECTION_ATTRIBUTE] as
       { identifier?: string | null } | null | undefined
     const identifier = firstFilled(section?.identifier) ?? (row.isDefault ? ACTOR_IDENTIFIER : '')

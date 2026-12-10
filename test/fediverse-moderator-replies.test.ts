@@ -19,7 +19,7 @@ type Json = Record<string, unknown>
 
 /** A JSON-LD property that may be one value or a list, as a list. */
 const asList = (value: unknown): unknown[] =>
-  value == null ? [] : Array.isArray(value) ? value : [value]
+  value === null || value === undefined ? [] : Array.isArray(value) ? value : [value]
 
 describe('Fediverse moderator replies (comment → Note in the remote thread)', () => {
   let remote: RemoteActor
@@ -87,7 +87,7 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
   /** Waits for the reply's Create, and for its note id to be stored. */
   async function federated(replyId: number | string) {
     await waitUntil(() => deliveriesOf('Create').length >= 1)
-    await waitUntil(async () => (await noteUriOf(replyId)) != null)
+    await waitUntil(async () => ((await noteUriOf(replyId)) ?? null) !== null)
   }
 
   beforeAll(async () => {

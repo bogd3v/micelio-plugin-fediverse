@@ -32,9 +32,9 @@ export function registerContentDispatchers(federation: Federation<FediverseConte
   federation
     .setFollowersDispatcher(FOLLOWERS_PATH, async (ctx, identifier, cursor) => {
       const site = await siteByIdentifier(ctx.data.strapi, identifier)
-      if (site == null) return null
+      if (site === null || site === undefined) return null
       // Single page: all non-blocked followers, no pagination cursor.
-      if (cursor != null) return { items: [] }
+      if (cursor !== null && cursor !== undefined) return { items: [] }
 
       const followers = await listFollowers(ctx.data.strapi, { site: site.documentId })
       return {
@@ -46,14 +46,14 @@ export function registerContentDispatchers(federation: Federation<FediverseConte
     })
     .setCounter(async (ctx, identifier) => {
       const site = await siteByIdentifier(ctx.data.strapi, identifier)
-      if (site == null) return null
+      if (site === null || site === undefined) return null
       return await countFollowers(ctx.data.strapi, { site: site.documentId })
     })
 
   // A moderator's reply: served only while it is shown (a removed one is a 404, as its Tombstone says).
   federation.setObjectDispatcher(Note, NOTE_PATH, async (ctx, values) => {
     const served = await findServedReply(ctx.data.strapi, values.documentId)
-    return served == null
+    return served === null || served === undefined
       ? null
       : buildNote(ctx, await defaultIdentifier(ctx.data.strapi), served.comment, served.target)
   })
@@ -64,7 +64,7 @@ export function registerContentDispatchers(federation: Federation<FediverseConte
     ARTICLE_PATH,
     async (ctx, values) => {
       const record = await findPublishedArticle(ctx.data.strapi, values.documentId)
-      if (record == null) return null
+      if (record === null || record === undefined) return null
       return buildArticle(
         ctx,
         await defaultIdentifier(ctx.data.strapi),
@@ -78,7 +78,7 @@ export function registerContentDispatchers(federation: Federation<FediverseConte
   federation
     .setOutboxDispatcher(OUTBOX_PATH, async (ctx, identifier, cursor) => {
       const site = await siteByIdentifier(ctx.data.strapi, identifier)
-      if (site == null) return null
+      if (site === null || site === undefined) return null
       // The articles belong to the default site's actor; another site's outbox is empty.
       if (!site.isDefault) return { items: [], nextCursor: null }
 
@@ -102,7 +102,7 @@ export function registerContentDispatchers(federation: Federation<FediverseConte
     })
     .setCounter(async (ctx, identifier) => {
       const site = await siteByIdentifier(ctx.data.strapi, identifier)
-      if (site == null) return null
+      if (site === null || site === undefined) return null
       if (!site.isDefault) return 0
       const { total } = await listPublishedArticles(ctx.data.strapi, { start: 0, limit: 1 })
       return total

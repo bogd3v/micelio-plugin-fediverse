@@ -57,11 +57,14 @@ function isStoredKeyPairs(value: unknown): value is StoredKeyPair[] {
     value.length > 0 &&
     value.every(
       (entry) =>
-        entry != null &&
+        entry !== null &&
+        entry !== undefined &&
         typeof entry === 'object' &&
         typeof entry.name === 'string' &&
-        entry.publicJwk != null &&
-        entry.privateJwk != null
+        entry.publicJwk !== null &&
+        entry.publicJwk !== undefined &&
+        entry.privateJwk !== null &&
+        entry.privateJwk !== undefined
     )
   )
 }
@@ -78,7 +81,12 @@ function isStoredKeyPairs(value: unknown): value is StoredKeyPair[] {
  * @throws `TypeError` for a key type Fedify does not support.
  */
 async function importStoredJwk(jwk: JsonWebKey, type: 'public' | 'private'): Promise<CryptoKey> {
-  return importJwk(jwk.kty === 'RSA' && jwk.alg == null ? { ...jwk, alg: 'RS256' } : jwk, type)
+  return importJwk(
+    jwk.kty === 'RSA' && (jwk.alg === null || jwk.alg === undefined)
+      ? { ...jwk, alg: 'RS256' }
+      : jwk,
+    type
+  )
 }
 
 async function getStore(strapi: Core.Strapi): Promise<PluginStore> {

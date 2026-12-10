@@ -251,7 +251,7 @@ function formatCreditHtml(
       ? link(license.label[lang], credit.licenseUrl || license.url, 'license nofollow noopener')
       : null,
     credit.modifications ? escapeHtml(credit.modifications) : null,
-  ].filter((part): part is string => part != null)
+  ].filter((part): part is string => part !== null && part !== undefined)
   if (parts.length === 0) return null
   const kind = CREDIT_KINDS[credit.kind ?? 'photo']?.[lang] ?? CREDIT_KINDS.photo[lang]
   return `${kind}: ${parts.join(' · ')}`
@@ -332,7 +332,7 @@ export async function findPublishedArticle(
     populate: { ...ARTICLE_POPULATE, ...translationCreditsPopulate(strapi) },
   })) as ArticleRow | null
   const record = row ? toRecord({ ...row, locale: row.locale ?? locale }) : null
-  if (record == null) return null
+  if (record === null || record === undefined) return null
   return firstRow(await withFirstPublished(strapi, await withLocales(strapi, [record])))
 }
 
@@ -359,12 +359,12 @@ async function withLocales(
       .filter((row) => row.documentId === record.documentId && row.locale !== record.locale)
       .sort((a, b) => (a.locale ?? '').localeCompare(b.locale ?? ''))
       .map(toLocale)
-      .filter((entry): entry is ArticleLocale => entry != null)
+      .filter((entry): entry is ArticleLocale => entry !== null && entry !== undefined)
     const locales = [...record.locales, ...others]
     const times = locales
       .flatMap((entry) => [entry.publishedAt, entry.updatedAt])
       .concat(record.updatedAt)
-      .filter((value): value is string => value != null)
+      .filter((value): value is string => value !== null && value !== undefined)
       .map((value) => new Date(value).getTime())
     return {
       ...record,
@@ -413,7 +413,7 @@ export async function listPublishedArticles(
       strapi,
       rows
         .map((row) => toRecord({ ...row, locale: row.locale ?? locale }))
-        .filter((record): record is ArticleRecord => record != null)
+        .filter((record): record is ArticleRecord => record !== null && record !== undefined)
     )
   )
   return { items, total }
@@ -599,7 +599,7 @@ const ACTIVITY_TYPE_OF_FRAGMENT: Array<[RegExp, FederatedActivityType]> = [
  * @returns `null` for any other id, such as the profile `Update(Person)` or an `Accept`.
  */
 export function parseArticleActivityId(id: string | undefined): ArticleActivityRef | null {
-  if (id == null) return null
+  if (id === null || id === undefined) return null
   let url: URL
   try {
     url = new URL(id)

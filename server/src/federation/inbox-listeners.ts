@@ -54,13 +54,13 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
     .on(Follow, async (ctx, follow) => {
       const strapi = ctx.data.strapi
       const actorId = follow.actorId
-      if (actorId == null) return
+      if (actorId === null || actorId === undefined) return
 
       // Only accept follows addressed to the actor of a site (relevant for the
       // shared inbox, which receives activities for any recipient).
       const targetId = follow.objectId?.href
       const target = await actorOfUri(ctx, follow.objectId)
-      if (target == null) {
+      if (target === null || target === undefined) {
         strapi.log.warn(`[fediverse] ignoring Follow addressed at ${targetId ?? '(none)'}`)
         return
       }
@@ -103,7 +103,12 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
       // accepted on its server, and a Reject would tell it that it is blocked.
       if (follower.blocked) return
 
-      if (remoteActor == null || remoteActor.inboxId == null) {
+      if (
+        remoteActor === null ||
+        remoteActor === undefined ||
+        remoteActor.inboxId === null ||
+        remoteActor.inboxId === undefined
+      ) {
         // Without the remote actor's inbox we cannot deliver a signed Accept;
         // the follow is recorded, and the remote side keeps it as pending.
         strapi.log.error(
@@ -127,7 +132,7 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
     })
     .on(Undo, async (ctx, undo) => {
       const strapi = ctx.data.strapi
-      if (undo.actorId == null) return
+      if (undo.actorId === null || undo.actorId === undefined) return
 
       // The Undo embeds the original activity. Only the *outer* actor is covered
       // by the verified HTTP signature, so the embedded one must match it —
@@ -156,7 +161,7 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
 
       if (undone instanceof Like || undone instanceof Announce) {
         const type: InteractionType = undone instanceof Like ? 'like' : 'boost'
-        if (undone.objectId == null) return
+        if (undone.objectId === null || undone.objectId === undefined) return
         const articleDocumentId = await resolveArticleId(
           strapi,
           undone.objectId.href,
@@ -185,7 +190,7 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
     .on(Announce, (ctx, announce) => receiveInteraction('boost', ctx, announce))
     .on(Block, async (ctx, block) => {
       const strapi = ctx.data.strapi
-      if (block.actorId == null) return
+      if (block.actorId === null || block.actorId === undefined) return
 
       // A remote actor blocking us implies they no longer follow us.
       const target = await actorOfUri(ctx, block.objectId)
@@ -200,7 +205,14 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
         documentLoader: ctx.documentLoader,
         suppressError: true,
       })
-      if (!(note instanceof Note) || note.id == null || create.actorId == null) return
+      if (
+        !(note instanceof Note) ||
+        note.id === null ||
+        note.id === undefined ||
+        create.actorId === null ||
+        create.actorId === undefined
+      )
+        return
 
       // The activity is signature-verified for `create.actor`; a Note claiming a
       // different author would let one server post as another.
@@ -208,7 +220,7 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
         strapi.log.warn(`[fediverse] ignoring Note ${note.id.href}: author does not match sender`)
         return
       }
-      if (note.replyTargetId == null) return
+      if (note.replyTargetId === null || note.replyTargetId === undefined) return
 
       const actor = await create.getActor({
         documentLoader: ctx.documentLoader,
@@ -247,7 +259,14 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
         documentLoader: ctx.documentLoader,
         suppressError: true,
       })
-      if (!(note instanceof Note) || note.id == null || update.actorId == null) return
+      if (
+        !(note instanceof Note) ||
+        note.id === null ||
+        note.id === undefined ||
+        update.actorId === null ||
+        update.actorId === undefined
+      )
+        return
 
       const result = await updateReply(
         strapi,
@@ -264,7 +283,13 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
     })
     .on(Delete, async (ctx, del) => {
       const strapi = ctx.data.strapi
-      if (del.objectId == null || del.actorId == null) return
+      if (
+        del.objectId === null ||
+        del.objectId === undefined ||
+        del.actorId === null ||
+        del.actorId === undefined
+      )
+        return
 
       const result = await removeReply(strapi, {
         uri: del.objectId.href,
@@ -287,11 +312,13 @@ async function actorOfUri(
   ctx: Context<FediverseContextData>,
   id: URL | null
 ): Promise<{ identifier: string; site: ActorSite } | null> {
-  if (id == null) return null
+  if (id === null || id === undefined) return null
   const parsed = ctx.parseUri(id)
   if (parsed?.type !== 'actor') return null
   const site = await siteByIdentifier(ctx.data.strapi, parsed.identifier)
-  return site?.identifier == null ? null : { identifier: parsed.identifier, site }
+  return site?.identifier === null || site?.identifier === undefined
+    ? null
+    : { identifier: parsed.identifier, site }
 }
 
 /** What reply handling needs, with the blog's usernames as the default site has them now. */
@@ -327,7 +354,13 @@ async function receiveInteraction(
   activity: Like | Announce
 ): Promise<void> {
   const strapi = ctx.data.strapi
-  if (activity.actorId == null || activity.objectId == null) return
+  if (
+    activity.actorId === null ||
+    activity.actorId === undefined ||
+    activity.objectId === null ||
+    activity.objectId === undefined
+  )
+    return
 
   const articleDocumentId = await resolveArticleId(
     strapi,
@@ -335,7 +368,7 @@ async function receiveInteraction(
     replyContext(ctx).parseArticleUri
   )
   if (!articleDocumentId) return
-  if ((await findPublishedArticle(strapi, articleDocumentId)) == null) return
+  if (((await findPublishedArticle(strapi, articleDocumentId)) ?? null) === null) return
   if (await isActorBlocked(strapi, activity.actorId.href)) return
 
   const actor = await activity.getActor({
@@ -371,7 +404,7 @@ function heardFrom<TActivity extends Activity>(
 ): InboxListener<FediverseContextData, TActivity> {
   return async (ctx, activity) => {
     const { strapi } = ctx.data
-    if (activity.actorId != null) {
+    if (activity.actorId !== null && activity.actorId !== undefined) {
       try {
         const cleared = await markReachable(strapi, activity.actorId.href)
         if (cleared > 0) strapi.log.info(`[fediverse] ${activity.actorId.href} is reachable again`)

@@ -110,7 +110,7 @@ export async function listFailedRows(
  * follower never received is ignored, as Mastodon does) and a failed `Update` an `Update`.
  */
 export function activityTypeFor(row: FederatedArticleRow | null): 'Create' | 'Update' {
-  if (row == null || row.status === 'deleted') return 'Create'
+  if (row === null || row === undefined || row.status === 'deleted') return 'Create'
   if (row.status === 'failed') return row.lastActivityType === 'Update' ? 'Update' : 'Create'
   return 'Update'
 }
@@ -142,7 +142,7 @@ export async function isFederated(
     orderBy: { id: 'asc' },
   })) as FederatedArticleRow | null
   // A failed delivery still counts: the article may have reached some followers.
-  return row != null && row.status !== 'deleted'
+  return row !== null && row !== undefined && row.status !== 'deleted'
 }
 
 /**
@@ -257,7 +257,7 @@ export async function recordDeliveryFailure(
     where: { ...inSite(await resolveSite(strapi, site)), articleDocumentId },
     orderBy: { id: 'asc' },
   })) as FederatedArticleRow | null
-  if (row == null || row.lastActivityType !== type) return
+  if (row === null || row === undefined || row.lastActivityType !== type) return
   await query(strapi).update({
     where: { id: row.id },
     data: {
@@ -269,7 +269,9 @@ export async function recordDeliveryFailure(
 }
 
 function legacyIds(value: unknown): string[] {
-  return value != null && typeof value === 'object' ? Object.keys(value) : []
+  return value !== null && value !== undefined && typeof value === 'object'
+    ? Object.keys(value)
+    : []
 }
 
 /**

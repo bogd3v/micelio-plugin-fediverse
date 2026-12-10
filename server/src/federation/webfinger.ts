@@ -29,7 +29,11 @@ export async function answerSiteWebFinger(strapi: Core.Strapi, ctx: KoaContext):
   const host = domain.toLowerCase()
   const site = await siteByHandleHost(strapi, host)
   const usernames = site ? await getActorUsernames(strapi, site.documentId) : []
-  if (site?.identifier == null || !usernames.includes(username.toLowerCase())) {
+  if (
+    site?.identifier === null ||
+    site?.identifier === undefined ||
+    !usernames.includes(username.toLowerCase())
+  ) {
     ctx.status = 404
     ctx.type = 'text/plain'
     ctx.body = 'Not found'

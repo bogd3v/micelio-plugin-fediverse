@@ -64,7 +64,7 @@ const recent = new Map<string, { at: number; suppressed: number; category: strin
 export function configureFedifyLogging(log: StrapiLog): void {
   if (!targets.includes(log)) targets.push(log)
   const current = getConfig()
-  if (current != null) {
+  if (current !== null && current !== undefined) {
     if (!isOwnConfig(current)) {
       log.warn('[fediverse] LogTape is already configured elsewhere; Fedify logs follow that setup')
     }
@@ -100,7 +100,7 @@ export function resetFedifyLogging(log: StrapiLog): void {
   targets.splice(index, 1)
   if (targets.length > 0) return
   const current = getConfig()
-  if (current != null && isOwnConfig(current)) resetSync()
+  if (current !== null && current !== undefined && isOwnConfig(current)) resetSync()
 }
 
 function isOwnConfig(config: object): boolean {
@@ -116,12 +116,12 @@ function flushHeldBack(log: StrapiLog): void {
 
 const strapiSink: Sink = (record: LogRecord): void => {
   const log = targets[targets.length - 1]
-  if (log == null) return
+  if (log === null || log === undefined) return
   if (record.level !== 'warning' && record.level !== 'error' && record.level !== 'fatal') return
   const category = record.category.join('.')
   const key = `${category} ${templateOf(record.rawMessage)}`
   const suppressed = repeatsHeldBack(key, category, Date.now())
-  if (suppressed == null) return
+  if (suppressed === null || suppressed === undefined) return
   const repeats = suppressed > 0 ? ` (${suppressed} similar lines held back)` : ''
   const line = `[fediverse] ${category}: ${renderMessage(withoutRemoteBody(record))}${repeats}`
   const meta: Record<string, string> = { source: 'fedify', category }
@@ -189,7 +189,7 @@ function renderValue(value: unknown): string {
 }
 
 function valueText(value: unknown): string {
-  if (value == null) return String(value)
+  if (value === null || value === undefined) return String(value)
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
     return String(value)

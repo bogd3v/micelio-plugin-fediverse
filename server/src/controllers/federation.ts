@@ -38,7 +38,7 @@ export default ({
     const locale =
       typeof queried === 'string' && queried !== '' ? queried : await getDefaultLocale(strapi)
 
-    if (ctx.state.userAbility == null) {
+    if (ctx.state.userAbility === null || ctx.state.userAbility === undefined) {
       sendProblem(ctx, 403, 'forbidden', `Your role may not ${action} articles.`)
       return null
     }
@@ -55,7 +55,7 @@ export default ({
     const document = await strapi
       .documents(ARTICLE_UID)
       .findOne({ documentId, locale, populate: { createdBy: true } })
-    if (document == null) {
+    if (document === null || document === undefined) {
       sendProblem(ctx, 404, 'article-not-found', 'There is no such article in this locale.')
       return null
     }
@@ -64,7 +64,7 @@ export default ({
       return null
     }
     const site = await siteOfRequest(strapi, ctx)
-    if (site == null) {
+    if (site === null || site === undefined) {
       sendProblem(ctx, 404, 'unknown-site', 'There is no such site.')
       return null
     }
@@ -74,16 +74,16 @@ export default ({
   return {
     async find(ctx) {
       const target = await authorize(ctx, 'read')
-      if (target == null) return
+      if (target === null || target === undefined) return
       ctx.body = await describeFederation(strapi, target.documentId, target.locale, target.site)
     },
 
     async federate(ctx) {
       const target = await authorize(ctx, 'publish')
-      if (target == null) return
+      if (target === null || target === undefined) return
 
       const blocker = await federateBlocker(strapi, target.documentId, target.locale)
-      if (blocker != null) {
+      if (blocker !== null && blocker !== undefined) {
         sendProblem(
           ctx,
           409,

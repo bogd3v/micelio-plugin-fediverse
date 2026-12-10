@@ -16,7 +16,9 @@ export async function federateBlocker(
   locale: string
 ): Promise<'locale-not-federated' | 'article-not-published' | null> {
   if (locale !== (await getDefaultLocale(strapi))) return 'locale-not-federated'
-  return (await findPublishedArticle(strapi, documentId)) == null ? 'article-not-published' : null
+  return ((await findPublishedArticle(strapi, documentId)) ?? null) === null
+    ? 'article-not-published'
+    : null
 }
 
 /**

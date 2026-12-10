@@ -78,7 +78,7 @@ async function authorMayModerate(strapi: Core.Strapi, authorId: string | null): 
   const id = Number(authorId)
   if (!Number.isInteger(id) || id <= 0) return false
   const user = await strapi.service('admin::user').findOne(id)
-  if (user == null || user.isActive === false) return false
+  if (user === null || user === undefined || user.isActive === false) return false
   const ability = await strapi.service('admin::permission').engine.generateUserAbility(user)
   return ability.can(MODERATE_PERMISSION) === true
 }
@@ -110,7 +110,14 @@ export async function resolveReplyTarget(
 ): Promise<ReplyTarget | null> {
   if (comment.isAdminComment !== true) return null
   const parent = comment.threadOf
-  if (parent?.fediverseUri == null || parent.authorId == null || !isParentShown(parent)) return null
+  if (
+    parent?.fediverseUri === null ||
+    parent?.fediverseUri === undefined ||
+    parent.authorId === null ||
+    parent.authorId === undefined ||
+    !isParentShown(parent)
+  )
+    return null
   try {
     new URL(parent.fediverseUri)
     new URL(parent.authorId)
@@ -122,7 +129,7 @@ export async function resolveReplyTarget(
     ? comment.related.slice(RELATED_PREFIX.length)
     : null
   const article = documentId ? await findPublishedArticle(strapi, documentId) : null
-  if (article == null) return null
+  if (article === null || article === undefined) return null
   if (!(await authorMayModerate(strapi, comment.authorId))) return null
 
   return {
@@ -254,7 +261,14 @@ export async function findServedReply(
   documentId: string
 ): Promise<{ comment: ReplyComment; target: ReplyTarget } | null> {
   const comment = await loadReplyComment(strapi, { documentId })
-  if (comment == null || comment.fediverseNoteUri == null || !isNoteVisible(comment)) return null
+  if (
+    comment === null ||
+    comment === undefined ||
+    comment.fediverseNoteUri === null ||
+    comment.fediverseNoteUri === undefined ||
+    !isNoteVisible(comment)
+  )
+    return null
   const target = await resolveReplyTarget(strapi, comment)
   return target ? { comment, target } : null
 }

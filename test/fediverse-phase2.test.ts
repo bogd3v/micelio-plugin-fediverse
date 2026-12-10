@@ -13,7 +13,7 @@ const ARTICLE_UID = 'api::article.article'
 type ArticleInput = Modules.Documents.Params.Data.Input<typeof ARTICLE_UID>
 
 const asArray = <T>(value: T | T[] | null | undefined): T[] =>
-  Array.isArray(value) ? value : value == null ? [] : [value]
+  Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]
 const isPublic = (value: string | string[] | undefined) =>
   asArray(value).some((v) => /Public$/.test(v))
 

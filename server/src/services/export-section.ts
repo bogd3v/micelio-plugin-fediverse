@@ -68,7 +68,7 @@ function toArchived(value: unknown): ArchivedFollower | null {
   if (typeof value !== 'object' || value === null) return null
   const entry = value as Record<string, unknown>
   const actorId = safeRemoteUrl(entry.actorId, COLUMN_LENGTH)
-  if (actorId == null || typeof entry.blocked !== 'boolean') return null
+  if (actorId === null || actorId === undefined || typeof entry.blocked !== 'boolean') return null
   return {
     actorId,
     handle: cleanRemoteText(entry.handle, COLUMN_LENGTH),
@@ -81,7 +81,7 @@ function toArchived(value: unknown): ArchivedFollower | null {
 /** The followers of the archive's file; it throws when the file is not the format of this section. */
 function parseFollowers(entries: ExportEntry[]): unknown[] {
   const file = entries.find((entry) => entry.path === EXPORT_FOLLOWERS_PATH)
-  if (file == null) return []
+  if (file === null || file === undefined) return []
   const parsed = JSON.parse(Buffer.from(file.body).toString('utf8')) as { followers?: unknown }
   if (!Array.isArray(parsed.followers) || parsed.followers.length > EXPORT_MAX_FOLLOWERS) {
     throw new Error(`${EXPORT_FOLLOWERS_PATH} does not hold a list of followers`)
@@ -107,7 +107,7 @@ async function importFollowers(
   const where = inSite(site.documentId)
   for (const value of parseFollowers(entries)) {
     const follower = toArchived(value)
-    if (follower == null || seen.has(follower.actorId)) {
+    if (follower === null || follower === undefined || seen.has(follower.actorId)) {
       report.skipped += 1
       continue
     }
@@ -116,7 +116,7 @@ async function importFollowers(
       where: { ...where, actorId: follower.actorId },
       orderBy: { id: 'asc' },
     })) as FollowerRow[]
-    if (existing == null) {
+    if (existing === null || existing === undefined) {
       await query(strapi).create({
         data: { ...follower, avatar: null, site: await siteRowId(strapi, site.documentId) },
       })

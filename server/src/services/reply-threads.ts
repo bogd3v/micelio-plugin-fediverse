@@ -64,7 +64,7 @@ export async function ingestReplyThread(
   const signal = AbortSignal.timeout(THREAD_TIME_BUDGET_MS)
   const thread = await resolveThread(strapi, reply.inReplyTo, context, fetcher, signal)
   if ('reason' in thread) return ignored(thread.reason)
-  if ((await findPublishedArticle(strapi, thread.parent.articleId)) == null) {
+  if (((await findPublishedArticle(strapi, thread.parent.articleId)) ?? null) === null) {
     return ignored('article is not published')
   }
 
@@ -99,9 +99,11 @@ async function resolveThread(
   while (ancestors.length < MAX_THREAD_DEPTH) {
     if (signal.aborted) return { reason: 'time budget spent before the thread reached us' }
     const note = await fetcher.fetchNote(uri, signal)
-    if (note == null) return { reason: `parent ${uri} could not be fetched or failed its checks` }
+    if (note === null || note === undefined)
+      return { reason: `parent ${uri} could not be fetched or failed its checks` }
     ancestors.push(note)
-    if (note.inReplyTo == null) return { reason: NOT_OUR_CONVERSATION }
+    if (note.inReplyTo === null || note.inReplyTo === undefined)
+      return { reason: NOT_OUR_CONVERSATION }
 
     const parent = await findReplyParent(strapi, note.inReplyTo, context)
     if (parent) return { ancestors, parent }

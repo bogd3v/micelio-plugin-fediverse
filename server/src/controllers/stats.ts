@@ -48,13 +48,13 @@ export default ({
   async find(ctx: Context) {
     const { documentId } = ctx.params
     const site = await siteOfRequest(strapi, ctx)
-    if (site == null) {
+    if (site === null || site === undefined) {
       ctx.notFound()
       return
     }
 
     // Only published articles: don't confirm that unpublished ids exist.
-    if ((await findPublishedArticle(strapi, documentId)) == null) {
+    if (((await findPublishedArticle(strapi, documentId)) ?? null) === null) {
       ctx.notFound()
       return
     }
@@ -65,7 +65,7 @@ export default ({
   /** `GET /articles/stats?documentIds=a,b,c`, answered as `{ [documentId]: { likes, boosts, replies } }`. */
   async batch(ctx: Context) {
     const site = await siteOfRequest(strapi, ctx)
-    if (site == null) {
+    if (site === null || site === undefined) {
       ctx.notFound()
       return
     }
@@ -94,7 +94,7 @@ export default ({
   /** GET /articles/ranking?page=1&pageSize=6&locale=es&category=ia&tag=vue&search=rag */
   async ranking(ctx: Context) {
     const site = await siteOfRequest(strapi, ctx)
-    if (site == null) {
+    if (site === null || site === undefined) {
       ctx.notFound()
       return
     }

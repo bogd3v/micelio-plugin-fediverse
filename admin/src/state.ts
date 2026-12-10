@@ -82,7 +82,9 @@ const BY_STATE: Record<ArticleFederation['state'], StatusView> = {
 export function statusView(federation: ArticleFederation): StatusView {
   const view = BY_STATE[federation.state]
   // A queued activity whose earlier attempts failed shows why, without calling it a failure yet.
-  return view.showError && federation.lastError == null ? { ...view, showError: false } : view
+  return view.showError && (federation.lastError === null || federation.lastError === undefined)
+    ? { ...view, showError: false }
+    : view
 }
 
 /** The hint under "Federate now": which activity it will send. */
@@ -145,7 +147,8 @@ export function interpretPostResponse<T>(data: unknown): PanelResponse<T> {
   const body = data as { status?: unknown; code?: unknown; error?: { status?: unknown } } | null
   // Strapi's own error envelope (an expired session, a rate limit, an uncaught error) has no `code`.
   if (
-    body != null &&
+    body !== null &&
+    body !== undefined &&
     typeof body === 'object' &&
     typeof body.error?.status === 'number' &&
     body.error.status >= 400
@@ -153,7 +156,8 @@ export function interpretPostResponse<T>(data: unknown): PanelResponse<T> {
     return { ok: false, status: body.error.status, problem: undefined }
   }
   if (
-    body != null &&
+    body !== null &&
+    body !== undefined &&
     typeof body === 'object' &&
     typeof body.status === 'number' &&
     body.status >= 400
@@ -173,7 +177,7 @@ export function interpretPostResponse<T>(data: unknown): PanelResponse<T> {
  */
 export function classifyFailure(problem: Problem | undefined, status: number): FailureKind {
   if (problem?.code === 'article-not-found' || problem?.code === 'forbidden') return 'hidden'
-  if (status === 404 && problem?.code == null) return 'off'
+  if (status === 404 && (problem?.code === null || problem?.code === undefined)) return 'off'
   return 'error'
 }
 
@@ -188,7 +192,7 @@ export function problemMessageId(code: string | undefined): string {
     'follower-not-found',
     'not-failed',
   ]
-  return code != null && known.includes(code)
+  return code !== null && code !== undefined && known.includes(code)
     ? `fediverse.panel.problem.${code}`
     : 'fediverse.panel.problem.unknown'
 }

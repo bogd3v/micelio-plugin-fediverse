@@ -44,7 +44,7 @@ export function currentObservation(): DeliveryObservation | undefined {
 }
 
 function isOutboxMessage(value: unknown): value is OutboxMessage {
-  if (value == null || typeof value !== 'object') return false
+  if (value === null || value === undefined || typeof value !== 'object') return false
   const message = value as Record<string, unknown>
   return (
     message.type === 'outbox' &&
@@ -57,11 +57,13 @@ function isOutboxMessage(value: unknown): value is OutboxMessage {
 /** Any message that carries signing keys: an outbox message, or the fan-out that creates them. */
 function hasKeys(value: unknown): value is { keys: Array<{ keyId: string; privateKey: unknown }> } {
   return (
-    value != null &&
+    value !== null &&
+    value !== undefined &&
     typeof value === 'object' &&
     Array.isArray((value as { keys?: unknown }).keys) &&
     (value as { keys: unknown[] }).keys.every(
-      (pair) => pair != null && typeof pair === 'object' && 'privateKey' in pair
+      (pair) =>
+        pair !== null && pair !== undefined && typeof pair === 'object' && 'privateKey' in pair
     )
   )
 }
@@ -72,7 +74,7 @@ function summarize(message: OutboxMessage): OutboxMessageSummary {
 
 /** Encrypts the actor's private key in a queued message, which Fedify writes as a plain JWK (outbox and fan-out messages alike: a send to five or more inboxes is fanned out first). */
 function seal(message: unknown, encryptionKey: string | null): unknown {
-  if (encryptionKey == null || !hasKeys(message)) return message
+  if (encryptionKey === null || encryptionKey === undefined || !hasKeys(message)) return message
   return {
     ...message,
     keys: message.keys.map((pair) => ({
@@ -125,7 +127,7 @@ export class ObservedMessageQueue implements MessageQueue {
     // Fedify's defaults for a queue that declares neither: no native retries, an atomic batch.
     this.nativeRetrial = inner.nativeRetrial === true
     this.atomicEnqueueMany = inner.atomicEnqueueMany !== false
-    if (inner.enqueueMany != null) {
+    if (inner.enqueueMany !== null && inner.enqueueMany !== undefined) {
       const enqueueMany = inner.enqueueMany.bind(inner)
       this.enqueueMany = (messages, enqueueOptions) =>
         enqueueMany(
@@ -133,7 +135,8 @@ export class ObservedMessageQueue implements MessageQueue {
           enqueueOptions
         )
     }
-    if (inner.getDepth != null) this.getDepth = inner.getDepth.bind(inner)
+    if (inner.getDepth !== null && inner.getDepth !== undefined)
+      this.getDepth = inner.getDepth.bind(inner)
   }
 
   enqueue(message: unknown, options?: MessageQueueEnqueueOptions): Promise<void> {

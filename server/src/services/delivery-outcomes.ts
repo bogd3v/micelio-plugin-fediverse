@@ -27,13 +27,13 @@ export async function settleDelivery(
     permanent?.reason === 'circuit-breaker-ttl'
       ? new Error('Delivery was held by the circuit breaker until it expired, and dropped')
       : (permanent?.error ?? failure?.error)
-  if (error == null) return
+  if (error === null || error === undefined) return
 
   try {
-    const abandoned = permanent != null || retry === null
+    const abandoned = (permanent !== null && permanent !== undefined) || retry === null
     const failedAttempt = message.attempt + 1
     const activity = parseArticleActivityId(message.activityId)
-    if (activity != null) {
+    if (activity !== null && activity !== undefined) {
       await recordDeliveryFailure(strapi, activity.documentId, activity.type, {
         attempts: abandoned ? failedAttempt : failedAttempt + 1,
         abandoned,

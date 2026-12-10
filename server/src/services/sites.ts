@@ -18,7 +18,7 @@ async function defaultSite(strapi: Core.Strapi): Promise<string> {
     where: { isDefault: true },
     select: ['documentId'],
   })) as { documentId: string } | null
-  if (row == null) throw new Error('[fediverse] there is no default site yet')
+  if (row === null || row === undefined) throw new Error('[fediverse] there is no default site yet')
   return row.documentId
 }
 
@@ -67,6 +67,6 @@ export async function siteRowId(strapi: Core.Strapi, site: string): Promise<numb
     select: ['id'],
     orderBy: { id: 'asc' },
   })) as { id: number } | null
-  if (row == null) throw new Error('[fediverse] the site does not exist')
+  if (row === null || row === undefined) throw new Error('[fediverse] the site does not exist')
   return row.id
 }
