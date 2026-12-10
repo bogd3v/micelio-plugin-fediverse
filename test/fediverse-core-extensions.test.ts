@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSite } from './helpers/sites'
 
 import { cleanupStrapi, setupStrapi } from './strapi'
+import { required } from './helpers/required'
 
 // The core is loaded as CommonJS, as Strapi loads it (see `helpers/sites.ts`).
 const { missingLocales } = createRequire(import.meta.url)(
@@ -209,7 +210,8 @@ describe('The extension points of the core: the Fediverse page, status checks an
       hosts: ['checks-b.example.test'],
       section_fediverse_actor: { identifier: 'checks-b' },
     })
-    const run = () => extensions().statusChecks()[0].run({ documentId: site, slug: 'checks-b' })
+    const run = () =>
+      required(extensions().statusChecks()[0]).run({ documentId: site, slug: 'checks-b' })
     try {
       process.env.URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
       const found = await run()
@@ -344,8 +346,8 @@ describe('The extension points of the core: the Fediverse page, status checks an
       await importArchive(file, slug)
 
       const byActor = Object.fromEntries((await rowsOf(target)).map((row) => [row.actorId, row]))
-      expect(byActor[ANNA].blocked).toBe(true)
-      expect(byActor[BRUNO].blocked).toBe(true)
+      expect(required(byActor[ANNA]).blocked).toBe(true)
+      expect(required(byActor[BRUNO]).blocked).toBe(true)
     })
 
     it('keeps the handle, name and inbox the target has when the archive has none', async () => {
@@ -418,7 +420,8 @@ describe('The extension points of the core: the Fediverse page, status checks an
       const report = await section.read({ documentId: target, slug: 'dirty-target' }, entries)
 
       expect(report).toEqual({ imported: 1, skipped: 2 })
-      const [row] = (await rowsOf(target)) as unknown as { handle: string; inbox: string | null }[]
+      const rows = (await rowsOf(target)) as unknown as { handle: string; inbox: string | null }[]
+      const row = required(rows[0])
       expect(row.handle).toBe('@carla@remote .example.test')
       expect(row.inbox).toBeNull()
     })

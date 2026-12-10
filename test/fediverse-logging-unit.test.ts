@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { getLogger } from '@logtape/logtape'
 import { configureFedifyLogging, resetFedifyLogging } from '../server/src/utils/fedify-logging'
 import { logInboxSignatureRefused } from '../server/src/utils/security-log'
+import { required } from './helpers/required'
 
 /** Generous bound for one record; the bounded rendering takes well under a millisecond. */
 const MAX_MS_PER_CALL = 100
@@ -55,9 +56,9 @@ describe('Fedify log forwarding without Strapi', () => {
     )
 
     expect(log.lines).toHaveLength(1)
-    expect(log.lines[0].message).toContain('(500 Internal Server Error)')
-    expect(log.lines[0].message).toContain('[response body omitted]')
-    expect(log.lines[0].message).not.toContain('REMOTE-BODY-MUST-NOT-LEAK')
+    expect(required(log.lines[0]).message).toContain('(500 Internal Server Error)')
+    expect(required(log.lines[0]).message).toContain('[response body omitted]')
+    expect(required(log.lines[0]).message).not.toContain('REMOTE-BODY-MUST-NOT-LEAK')
   })
 
   it('bounds the work per record and caps a 100,000-character value', () => {

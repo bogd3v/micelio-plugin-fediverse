@@ -22,8 +22,11 @@ type PanelData =
 
 /** A refused "Federate now": the problem `code` the route answered, if it gave one. */
 export class FederateRefused extends Error {
-  constructor(readonly code: string | undefined) {
+  readonly code: string | undefined
+
+  constructor(code: string | undefined) {
     super(code ?? 'refused')
+    this.code = code
     this.name = 'FederateRefused'
   }
 }

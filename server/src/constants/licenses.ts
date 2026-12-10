@@ -10,7 +10,7 @@ export interface LocalizedLabel {
  * Labels of the credit `kind` values, the prefix of the line (`Foto: …`). A
  * missing or unknown kind reads as `photo`.
  */
-export const CREDIT_KINDS: Record<string, LocalizedLabel> = {
+export const CREDIT_KINDS: Record<string, LocalizedLabel> & Record<'photo', LocalizedLabel> = {
   photo: { es: 'Foto', en: 'Photo' },
   illustration: { es: 'Ilustración', en: 'Illustration' },
   diagram: { es: 'Diagrama', en: 'Diagram' },

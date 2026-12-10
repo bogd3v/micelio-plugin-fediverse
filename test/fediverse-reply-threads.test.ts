@@ -200,13 +200,12 @@ describe('Fediverse federation: reply threads deeper than one hop (#302)', () =>
   it(`ends a cycle after ${MAX_THREAD_DEPTH} fetches and stores nothing`, async () => {
     const remote = await newRemote()
     const sender = await newRemote()
-    const [first, second] = ['/notes/cycle-a', '/notes/cycle-b'].map(
-      (path) => new URL(path, remote.actorUrl).href
-    )
+    const first = new URL('/notes/cycle-a', remote.actorUrl).href
+    const second = new URL('/notes/cycle-b', remote.actorUrl).href
     for (const [id, inReplyTo] of [
       [first, second],
       [second, first],
-    ]) {
+    ] as const) {
       remote.serve(new URL(id).pathname, {
         '@context': AS_CONTEXT,
         id,

@@ -8,6 +8,7 @@ import { countFollowers } from './followers'
 import { getActorUsername } from './actor-profile'
 import { actorSiteOf, defaultActorSite, handleHostOf } from './actor-sites'
 import { countInboxRefusals } from './inbox-refusals'
+import { resolveSite } from './sites'
 import { verifyStoredActorKey } from './keys'
 
 /** Largest WebFinger answer the self-check parses; the real one is a few hundred bytes. */
@@ -130,7 +131,9 @@ export async function runDiagnostics(strapi: Core.Strapi, site?: string): Promis
   const [actorKey, webfinger, followers, refusals] = await Promise.all([
     checkActorKey(strapi, site),
     checkWebFinger(strapi, origin, site),
-    figure(strapi, 'followers', () => countFollowers(strapi, { site })),
+    figure(strapi, 'followers', async () =>
+      countFollowers(strapi, { site: await resolveSite(strapi, site) })
+    ),
     figure(strapi, 'inbox refusals', () => countInboxRefusals(getFederationKv(strapi))),
   ])
   return [

@@ -5,6 +5,7 @@ import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { writeFediverseProfile } from './helpers/fediverse-profile'
 import type { ActivityJson } from './helpers/api-types'
 import { waitUntil } from './helpers/wait-until'
+import { required } from './helpers/required'
 
 const ARTICLE_UID = 'api::article.article'
 const SITE_UID = 'plugin::micelio.site'
@@ -185,13 +186,13 @@ describe('Fediverse localized articles (contentMap, event hub)', () => {
 
     await unpublish(article.documentId, 'es')
     await waitUntil(() => deliveriesOf('Update')[1])
-    const update = deliveriesOf('Update')[1]
+    const update = required(deliveriesOf('Update')[1])
 
     expect(Object.keys(objectOf(update).contentMap ?? {})).toEqual(['en'])
     expect(Object.keys(objectOf(update).nameMap ?? {})).toEqual(['en'])
     // No published row changed: the time of the refresh is what tells it from the map before.
     expect(Date.parse(objectOf(update).updated!)).toBeGreaterThan(
-      Date.parse(objectOf(deliveriesOf('Update')[0]).updated!)
+      Date.parse(objectOf(required(deliveriesOf('Update')[0])).updated!)
     )
     await settle()
     expect(deliveriesOf('Delete')).toHaveLength(0)
@@ -221,7 +222,7 @@ describe('Fediverse localized articles (contentMap, event hub)', () => {
     await waitUntil(() => deliveriesOf('Update')[0])
     await unpublish(article.documentId, 'es')
     await waitUntil(() => deliveriesOf('Update')[1])
-    const refresh = deliveriesOf('Update')[1]
+    const refresh = required(deliveriesOf('Update')[1])
 
     // The panel's "Federate now"; the retry of a failed delivery goes through the same function.
     await request(strapi.server.httpServer)
@@ -229,7 +230,7 @@ describe('Fediverse localized articles (contentMap, event hub)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(202)
     await waitUntil(() => deliveriesOf('Update')[2])
-    const again = deliveriesOf('Update')[2]
+    const again = required(deliveriesOf('Update')[2])
 
     expect(Object.keys(objectOf(again).contentMap ?? {})).toEqual(['en'])
     expect(objectOf(again).updated).toBeDefined()
@@ -261,7 +262,9 @@ describe('Fediverse localized articles (contentMap, event hub)', () => {
     await waitUntil(() => deliveriesOf('Update')[1])
     await settle()
 
-    expect(Object.keys(objectOf(deliveriesOf('Update')[1]).contentMap ?? {})).toEqual(['en'])
+    expect(Object.keys(objectOf(required(deliveriesOf('Update')[1])).contentMap ?? {})).toEqual([
+      'en',
+    ])
     expect(deliveriesOf('Update')).toHaveLength(2)
     expect(deliveriesOf('Delete')).toHaveLength(0)
   })

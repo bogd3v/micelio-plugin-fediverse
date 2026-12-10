@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import plugin from '../admin/src/index'
 import en from '../admin/src/translations/en.json'
 import es from '../admin/src/translations/es.json'
+import { required } from './helpers/required'
 
 // The components load the Design System, which needs a browser: the entry only hands them over.
 vi.mock('../admin/src/components/FederationPanel', () => ({ FederationPanel: () => null }))
@@ -29,11 +30,11 @@ describe('The admin entry of the plugin (./strapi-admin)', () => {
     plugin.bootstrap(appWith({ apis: { registerPage } }, { apis: { addEditViewSidePanel } }))
 
     expect(registerPage).toHaveBeenCalledTimes(1)
-    const [id, loader] = registerPage.mock.calls[0]
+    const [id, loader] = required(registerPage.mock.calls[0])
     expect(id).toBe('fediverse')
     expect(typeof (await loader()).default).toBe('function')
     expect(addEditViewSidePanel).toHaveBeenCalledTimes(1)
-    expect(addEditViewSidePanel.mock.calls[0][0]).toHaveLength(1)
+    expect(required(addEditViewSidePanel.mock.calls[0])[0]).toHaveLength(1)
   })
 
   it('adds no menu link of its own: the item comes from the Micelio sub-navigation', () => {

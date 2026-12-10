@@ -7,6 +7,7 @@ import type { ApiComment } from './helpers/api-types'
 import { waitUntil } from './helpers/wait-until'
 import { htmlToPlainText, stripLeadingMentions } from '../server/src/services/replies'
 import { getFrontendArticleUrl, parseFrontendArticleUrl } from '../server/src/services/articles'
+import { required } from './helpers/required'
 
 // The middleware of the test app that hides pending comments, as a host mounts one.
 const { pruneHiddenComments } = createRequire(import.meta.url)(
@@ -568,7 +569,7 @@ describe('Fediverse federation (Phase 3: replies as moderated comments)', () => 
       const pruned = pruneHiddenComments({ data: tree })
 
       expect(pruned.data.map((c) => c.id)).toEqual([1, 5])
-      expect(pruned.data[0].children).toEqual([])
+      expect(required(pruned.data[0]).children).toEqual([])
     })
   })
 })

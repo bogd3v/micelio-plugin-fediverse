@@ -8,6 +8,7 @@ import { waitUntil } from './helpers/wait-until'
 import { defaultSiteRelation } from './helpers/categories'
 import en from '../admin/src/translations/en.json'
 import es from '../admin/src/translations/es.json'
+import { required } from './helpers/required'
 
 const ARTICLE_UID = 'api::article.article'
 const ROW_UID = 'plugin::fediverse.federated-article'
@@ -231,7 +232,7 @@ describe('Fediverse plugin page (admin routes)', () => {
         .plugin('fediverse')
         .service('followers')
         .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
-      const before = Number((await checks())['inbox-refusals'].value)
+      const before = Number(required((await checks())['inbox-refusals']).value)
       // An unsigned delivery is refused with a 401.
       await request(server())
         .post('/fediverse/inbox')
@@ -248,9 +249,13 @@ describe('Fediverse plugin page (admin routes)', () => {
       const result = await checks()
 
       // The queue and the counter live where Strapi's database is: PostgreSQL, or memory on SQLite.
-      expect(result.backend.value).toBe(process.env.TEST_DATABASE_URL ? 'postgres' : 'memory')
-      expect(result.followers.value).toBe(1)
-      await waitUntil(async () => Number((await checks())['inbox-refusals'].value) === before + 1)
+      expect(required(result.backend).value).toBe(
+        process.env.TEST_DATABASE_URL ? 'postgres' : 'memory'
+      )
+      expect(required(result.followers).value).toBe(1)
+      await waitUntil(
+        async () => Number(required((await checks())['inbox-refusals']).value) === before + 1
+      )
     })
 
     it('has a fix text, in both languages, for every failing condition', () => {

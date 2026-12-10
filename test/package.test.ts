@@ -6,6 +6,7 @@ import type { Core } from '@strapi/strapi'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import packageJson from '../package.json'
 import { cleanupStrapi, setupStrapi } from './strapi'
+import { required } from './helpers/required'
 
 // The package as npm publishes it: packed, unpacked into a node_modules folder, and loaded by a
 // clean Strapi the way a host loads it (`./strapi-server` of the installed package). The folder
@@ -34,7 +35,7 @@ describe('the packed package', () => {
       ['pack', '--ignore-scripts', '--json', '--pack-destination', PACK_DIR],
       { cwd: ROOT, encoding: 'utf8' }
     )
-    packed = (JSON.parse(output) as PackResult[])[0]
+    packed = required((JSON.parse(output) as PackResult[])[0])
     execFileSync('tar', [
       '-xzf',
       path.join(PACK_DIR, packed.filename),

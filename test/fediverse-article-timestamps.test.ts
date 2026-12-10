@@ -5,6 +5,7 @@ import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import type { ActivityJson } from './helpers/api-types'
 import type followers from '../server/src/services/followers'
+import { required } from './helpers/required'
 
 // `published` and `updated` of a federated Article (#320, #321). GoToSocial refuses an object whose
 // `updated` predates its `published`, and an `Update` whose `published` differs from the `Create`'s.
@@ -83,7 +84,7 @@ describe('Fediverse federation (Article published and updated)', () => {
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
     await waitUntil(() => deliveriesOf('Create').length === 1)
 
-    const create = deliveriesOf('Create')[0].object!
+    const create = required(deliveriesOf('Create')[0]).object!
     const object = await served(draft.documentId)
     for (const article of [create, object]) {
       expect(article.published).toBeDefined()
@@ -97,7 +98,7 @@ describe('Fediverse federation (Article published and updated)', () => {
     const id = draft.documentId
     await strapi.documents(ARTICLE_UID).publish({ documentId: id })
     await waitUntil(() => deliveriesOf('Create').length === 1)
-    const firstPublished = deliveriesOf('Create')[0].object!.published
+    const firstPublished = required(deliveriesOf('Create')[0]).object!.published
 
     await new Promise<void>((resolve) => setTimeout(resolve, 50))
     await strapi.documents(ARTICLE_UID).update({ documentId: id, data: { title: 'Edited' } })
@@ -120,7 +121,7 @@ describe('Fediverse federation (Article published and updated)', () => {
 
     await writeFediverseProfile({ objectType: 'article', displayName: `Renamed ${Date.now()}` })
     await waitUntil(() => deliveriesOf('Update').length === 1)
-    expect(deliveriesOf('Update')[0].object?.type).toBe('Person')
+    expect(required(deliveriesOf('Update')[0]).object?.type).toBe('Person')
 
     await strapi.documents(ARTICLE_UID).update({ documentId: id, data: { title: 'Edited' } })
     await strapi.documents(ARTICLE_UID).publish({ documentId: id })
@@ -133,7 +134,7 @@ describe('Fediverse federation (Article published and updated)', () => {
     const id = draft.documentId
     await strapi.documents(ARTICLE_UID).publish({ documentId: id })
     await waitUntil(() => deliveriesOf('Create').length === 1)
-    const first = deliveriesOf('Create')[0].object!.published
+    const first = required(deliveriesOf('Create')[0]).object!.published
 
     await strapi.documents(ARTICLE_UID).unpublish({ documentId: id })
     await waitUntil(() => deliveriesOf('Delete').length === 1)
@@ -141,7 +142,7 @@ describe('Fediverse federation (Article published and updated)', () => {
     await strapi.documents(ARTICLE_UID).publish({ documentId: id })
     await waitUntil(() => deliveriesOf('Create').length === 2)
 
-    const second = deliveriesOf('Create')[1].object!.published
+    const second = required(deliveriesOf('Create')[1]).object!.published
     expect(instant(second)).toBeGreaterThan(instant(first))
     expect((await served(id)).published).toBe(second)
   })

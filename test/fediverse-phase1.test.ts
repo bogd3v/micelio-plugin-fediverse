@@ -8,6 +8,7 @@ import { waitUntil } from './helpers/wait-until'
 import { updateDefaultSite, writeFediverseProfile } from './helpers/fediverse-profile'
 import type { Modules } from '@strapi/strapi'
 import type followers from '../server/src/services/followers'
+import { required } from './helpers/required'
 
 const ACTIVITY_JSON = 'application/activity+json'
 
@@ -759,7 +760,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         discoverable: false,
         image: { url: `http://${host}/uploads/profile-header.png` },
       })
-      expect(body.attachment[1].value).toContain('https://code.example.test/component')
+      expect(required(body.attachment[1]).value).toContain('https://code.example.test/component')
     })
 
     it('no longer reads the removed variables when the component is empty (#307)', async () => {
@@ -774,8 +775,8 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
       expect(body.name).toBe('Micelio')
       expect(body.summary).toBeUndefined()
       expect(body.preferredUsername).toBe('devbog')
-      expect(body.attachment[1].value).toContain('github.com/bogd3v/micelio-cms')
-      expect(body.attachment[1].value).not.toContain('code.example.test')
+      expect(required(body.attachment[1]).value).toContain('github.com/bogd3v/micelio-cms')
+      expect(required(body.attachment[1]).value).not.toContain('code.example.test')
     })
 
     it('falls back to the site name, with no summary and no header, when everything is empty', async () => {
@@ -784,7 +785,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
       expect(body.name).toBe('Site Name')
       expect(body.summary).toBeUndefined()
       expect(body.image).toBeUndefined()
-      expect(body.attachment[1].value).toContain('github.com/bogd3v/micelio-cms')
+      expect(required(body.attachment[1]).value).toContain('github.com/bogd3v/micelio-cms')
     })
 
     it('rejects a username with an invalid character', async () => {

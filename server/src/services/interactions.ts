@@ -2,6 +2,7 @@ import type { Core } from '@strapi/strapi'
 
 import { INTERACTION_UID } from '../constants/uids'
 import type { InteractionInput, InteractionType } from '../types/interactions'
+import { firstRow } from '../utils/first-row'
 import { listFollowers } from './followers'
 import { inSite, resolveSite, siteRowId } from './sites'
 
@@ -57,11 +58,10 @@ export async function recordInteraction(
     where: { ...inSite(site), interactionKey: key },
     orderBy: { id: 'asc' },
   })) as Array<{ id: number; documentId: string }>
-  const [oldest, ...duplicates] = rows
-  for (const duplicate of duplicates) {
+  for (const duplicate of rows.slice(1)) {
     await query(strapi).delete({ where: { documentId: duplicate.documentId } })
   }
-  return oldest.id === created.id ? 'created' : 'exists'
+  return firstRow(rows).id === created.id ? 'created' : 'exists'
 }
 
 /**

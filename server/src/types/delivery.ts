@@ -8,8 +8,8 @@ type RetryDelay = ReturnType<RetryPolicy>
 
 /** An outbox message as the plugin reads it: the fields that identify the delivery. */
 export interface OutboxMessageSummary {
-  /** The id of the activity being delivered. */
-  activityId?: string
+  /** The id of the activity being delivered; `undefined` when the message names none. */
+  activityId: string | undefined
   /** The inbox the message is addressed to. */
   inbox: string
   /** Attempts already made before this one; the first attempt is 0. */

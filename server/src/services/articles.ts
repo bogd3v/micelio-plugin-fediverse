@@ -29,6 +29,7 @@ import type { FederatedActivityType } from '../types/federated-articles'
 import { findFirstPublished } from './federated-articles'
 import { resolveSite } from './sites'
 import { escapeHtml } from '../utils/html'
+import { firstRow } from '../utils/first-row'
 import { frontendBaseUrl } from '../utils/frontend-url'
 
 /** `shared.image-credit` of the cover. */
@@ -156,18 +157,19 @@ export function parseFrontendArticleUrl(
   if (url.origin !== base.origin) return null
 
   const template = process.env.FRONTEND_ARTICLE_PATH ?? '/blog/{slug}'
-  const [before, after] = template.split('{slug}')
+  const parts = template.split('{slug}').map(escapeRegExp)
+  // The text on each side of the first slot; a template without one has no second part.
+  const before = parts.slice(0, 1).join('')
+  const after = parts.slice(1, 2).join('')
   const basePath = base.pathname.replace(/\/+$/, '')
   const pattern = new RegExp(
-    `^${escapeRegExp(basePath)}(?:/([A-Za-z]{2}(?:-[A-Za-z]{2})?))?${escapeRegExp(before)}([^/]+)${escapeRegExp(after ?? '')}/?$`
+    `^${escapeRegExp(basePath)}(?:/([A-Za-z]{2}(?:-[A-Za-z]{2})?))?${before}([^/]+)${after}/?$`
   )
-  const match = pattern.exec(url.pathname)
-  if (!match) return null
+  const [, locale = frontendDefault, slug] = pattern.exec(url.pathname) ?? []
+  // The slug group takes at least one character, so it is missing only when nothing matched.
+  if (!slug) return null
 
-  return {
-    locale: match[1] ?? frontendDefault,
-    slug: decodeURIComponent(match[2]),
-  }
+  return { locale, slug: decodeURIComponent(slug) }
 }
 
 /** documentId of the published article behind a frontend URL, or null. */
@@ -331,7 +333,7 @@ export async function findPublishedArticle(
   })) as ArticleRow | null
   const record = row ? toRecord({ ...row, locale: row.locale ?? locale }) : null
   if (record == null) return null
-  return (await withFirstPublished(strapi, await withLocales(strapi, [record])))[0]
+  return firstRow(await withFirstPublished(strapi, await withLocales(strapi, [record])))
 }
 
 /**
@@ -427,14 +429,14 @@ export function toInstant(value: string): Temporal.Instant {
  * later, and none while that is not after `published`. Strapi keeps the draft's `updatedAt` when
  * it publishes, so `updatedAt` alone can precede `publishedAt` (#320), which GoToSocial refuses.
  */
-function updatedOf(record: ArticleRecord): Temporal.Instant | undefined {
+function updatedOf(record: ArticleRecord): Temporal.Instant | null {
   const latest = Math.max(
     new Date(record.publishedAt).getTime(),
     record.updatedAt ? new Date(record.updatedAt).getTime() : -Infinity
   )
   return latest > new Date(record.firstPublishedAt).getTime()
     ? toInstant(new Date(latest).toISOString())
-    : undefined
+    : null
 }
 
 /** The HTML body of one locale: the title (when the shape has none of its own), the excerpt, the link and the credit. */
@@ -509,10 +511,10 @@ function objectOptions(
   const cover = record.image
     ? new Image({
         url: new URL(record.image.url, ctx.origin),
-        mediaType: record.image.mime ?? undefined,
-        name: record.image.alternativeText ?? undefined,
+        mediaType: record.image.mime,
+        name: record.image.alternativeText,
       })
-    : undefined
+    : null
 
   // The id is the `Article` route whatever the type: remote servers keep it, so switching the
   // type never orphans an object already sent.

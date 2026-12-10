@@ -7,6 +7,7 @@ import type {
   FederatedArticleStatus,
 } from '../types/federated-articles'
 import { describeDeliveryError } from '../utils/delivery-error'
+import { firstRow } from '../utils/first-row'
 import { inSite, resolveSite, siteRowId } from './sites'
 
 /** Plugin store key that held the federated article ids before the content type. */
@@ -41,11 +42,10 @@ async function settleDuplicates(
     where: { ...inSite(site), articleDocumentId },
     orderBy: { id: 'asc' },
   })) as FederatedArticleRow[]
-  const [oldest, ...duplicates] = rows
-  for (const duplicate of duplicates) {
+  for (const duplicate of rows.slice(1)) {
     await query(strapi).delete({ where: { documentId: duplicate.documentId } })
   }
-  return oldest
+  return firstRow(rows)
 }
 
 /** The federation row of an article, or `null` when no activity was ever queued for it. */

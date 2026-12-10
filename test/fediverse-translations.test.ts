@@ -4,6 +4,7 @@ import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { writeFediverseProfile } from './helpers/fediverse-profile'
 import type { ActivityJson } from './helpers/api-types'
 import { waitUntil } from './helpers/wait-until'
+import { required } from './helpers/required'
 
 const ARTICLE_UID = 'api::article.article'
 const CREDIT_UID = 'shared.translation-credit'
@@ -146,7 +147,7 @@ describe('Fediverse translator credits (FEP-22cd)', () => {
     expect(object.url).toBe(`https://blog.example.test/blog/${article.slug}`)
     // Served outside a delivery the object has the origin of the request, in its id too.
     const served = await servedObject(article.documentId)
-    expect(served.translations?.[0].translationOfWork).toBe(served.id)
+    expect(required(served.translations?.[0]).translationOfWork).toBe(served.id)
   })
 
   it('each Translation language is a key of contentMap', async () => {
@@ -312,7 +313,7 @@ describe('Fediverse translator credits (FEP-22cd)', () => {
 
     // `fr` has credits, none usable: the locale reads as directly authored.
     expect(object.translations?.map((entry) => entry.inLanguage)).toEqual(['es'])
-    expect(object.translations?.[0].translator).toEqual([ANA])
+    expect(required(object.translations?.[0]).translator).toEqual([ANA])
   })
 
   it('building the object makes no request to a credited actor', async () => {

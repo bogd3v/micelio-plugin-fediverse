@@ -13,6 +13,7 @@ import {
 } from './helpers/sites'
 import { waitUntil } from './helpers/wait-until'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
+import { required } from './helpers/required'
 
 const { missingLocales } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
@@ -150,8 +151,9 @@ describe('One actor per site, from the fediverse profile of the site', () => {
     expect(missingLocales(section.label)).toEqual([])
     expect(extensions.siteSectionAttribute('fediverse-actor')).toBe(SECTION)
     expect(
-      (strapi.components as unknown as Record<string, { attributes: unknown }>)['fediverse.actor']
-        .attributes
+      required(
+        (strapi.components as unknown as Record<string, { attributes: unknown }>)['fediverse.actor']
+      ).attributes
     ).toEqual({
       identifier: { type: 'string', maxLength: 64 },
     })

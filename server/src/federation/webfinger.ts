@@ -22,12 +22,14 @@ export async function answerSiteWebFinger(strapi: Core.Strapi, ctx: KoaContext):
   if (ctx.method !== 'GET' || routedPath(ctx) !== WEBFINGER_PATH) return false
   const resource = ctx.query.resource
   const match = typeof resource === 'string' ? /^acct:([^@]+)@([^@]+)$/i.exec(resource) : null
-  if (!match || !(await isSiteHost(strapi, match[2]))) return false
+  const [, username = '', domain] = match ?? []
+  // Each group takes at least one character, so one is missing only when nothing matched.
+  if (!domain || !(await isSiteHost(strapi, domain))) return false
 
-  const host = match[2].toLowerCase()
+  const host = domain.toLowerCase()
   const site = await siteByHandleHost(strapi, host)
   const usernames = site ? await getActorUsernames(strapi, site.documentId) : []
-  if (site?.identifier == null || !usernames.includes(match[1].toLowerCase())) {
+  if (site?.identifier == null || !usernames.includes(username.toLowerCase())) {
     ctx.status = 404
     ctx.type = 'text/plain'
     ctx.body = 'Not found'
@@ -42,7 +44,7 @@ export async function answerSiteWebFinger(strapi: Core.Strapi, ctx: KoaContext):
   ctx.set('Access-Control-Allow-Origin', '*')
   ctx.type = 'application/jrd+json'
   ctx.body = {
-    subject: `acct:${match[1]}@${host}`,
+    subject: `acct:${username}@${host}`,
     aliases: [actor.href],
     links: [
       { rel: 'self', href: actor.href, type: 'application/activity+json' },
