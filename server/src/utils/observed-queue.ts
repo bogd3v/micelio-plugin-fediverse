@@ -112,17 +112,19 @@ function open(message: unknown, encryptionKey: string | null): unknown {
  * through separate callbacks that do not know about one another.
  */
 export class ObservedMessageQueue implements MessageQueue {
-  readonly nativeRetrial?: boolean
-  readonly atomicEnqueueMany?: boolean
-  readonly enqueueMany?: MessageQueue['enqueueMany']
+  readonly nativeRetrial: boolean
+  readonly atomicEnqueueMany: boolean
+  readonly enqueueMany?: NonNullable<MessageQueue['enqueueMany']>
   readonly getDepth?: () => Promise<MessageQueueDepth>
+  private readonly inner: MessageQueue
+  private readonly options: ObservedQueueOptions
 
-  constructor(
-    private readonly inner: MessageQueue,
-    private readonly options: ObservedQueueOptions
-  ) {
-    this.nativeRetrial = inner.nativeRetrial
-    this.atomicEnqueueMany = inner.atomicEnqueueMany
+  constructor(inner: MessageQueue, options: ObservedQueueOptions) {
+    this.inner = inner
+    this.options = options
+    // Fedify's defaults for a queue that declares neither: no native retries, an atomic batch.
+    this.nativeRetrial = inner.nativeRetrial === true
+    this.atomicEnqueueMany = inner.atomicEnqueueMany !== false
     if (inner.enqueueMany != null) {
       const enqueueMany = inner.enqueueMany.bind(inner)
       this.enqueueMany = (messages, enqueueOptions) =>

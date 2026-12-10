@@ -14,8 +14,11 @@ export type Resource<T> = { kind: 'loading' } | { kind: 'ready'; data: T } | { k
 
 /** A refused action: the problem `code` the route answered, if it gave one. */
 export class ActionRefused extends Error {
-  constructor(readonly code: string | undefined) {
+  readonly code: string | undefined
+
+  constructor(code: string | undefined) {
     super(code ?? 'refused')
+    this.code = code
     this.name = 'ActionRefused'
   }
 }

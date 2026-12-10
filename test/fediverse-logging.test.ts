@@ -4,6 +4,7 @@ import { getLogger } from '@logtape/logtape'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
+import { required } from './helpers/required'
 
 const ACTIVITY_JSON = 'application/activity+json'
 const INBOX = '/fediverse/user/devbog/inbox'
@@ -197,7 +198,7 @@ describe('Fediverse logging (Fedify LogTape records and refused inbox signatures
     )
 
     expect(calls).toHaveLength(1)
-    const [call] = calls
+    const call = required(calls[0])
     expect(call.level).toBe('error')
     expect(call.message).not.toMatch(/[\n\r\u2028\u2029]/)
     expect(call.message).toBe(

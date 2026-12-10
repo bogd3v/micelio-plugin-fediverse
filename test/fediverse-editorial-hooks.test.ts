@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { writeFediverseProfile } from './helpers/fediverse-profile'
+import { required } from './helpers/required'
 
 const ARTICLE_UID = 'api::article.article'
 const ROW_UID = 'plugin::fediverse.federated-article'
@@ -324,7 +325,7 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
       String(message).includes('[fediverse] afterPublish federation failed')
     )
     expect(logged).toHaveLength(1)
-    expect(logged[0][1].error.message).toContain('the row store is down')
+    expect(required(logged[0])[1].error.message).toContain('the row store is down')
     expect(deliveriesOf('Create')).toHaveLength(0)
   })
 })

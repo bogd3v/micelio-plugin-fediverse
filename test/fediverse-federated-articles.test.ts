@@ -6,6 +6,7 @@ import { waitUntil } from './helpers/wait-until'
 import { activityTypeFor } from '../server/src/services/federated-articles'
 import type followers from '../server/src/services/followers'
 import type federatedArticles from '../server/src/services/federated-articles'
+import { required } from './helpers/required'
 
 const ARTICLE_UID = 'api::article.article'
 const ROW_UID = 'plugin::fediverse.federated-article'
@@ -104,7 +105,7 @@ describe('Fediverse federation (federated article state)', () => {
 
       await strapi.documents(ARTICLE_UID).publish({ documentId: id })
       await waitUntil(() => deliveriesOf('Create').length === 1)
-      const created = await rowOf(id)
+      const created = required(await rowOf(id))
       expect(created).toMatchObject({
         status: 'created',
         lastActivityType: 'Create',
@@ -117,7 +118,7 @@ describe('Fediverse federation (federated article state)', () => {
       await strapi.documents(ARTICLE_UID).update({ documentId: id, data: { title: 'Edited' } })
       await strapi.documents(ARTICLE_UID).publish({ documentId: id })
       await waitUntil(() => deliveriesOf('Update').length === 1)
-      const updated = await rowOf(id)
+      const updated = required(await rowOf(id))
       expect(updated).toMatchObject({ status: 'updated', lastActivityType: 'Update' })
       expect(new Date(updated.createSentAt!).getTime()).toBe(
         new Date(created.createSentAt!).getTime()

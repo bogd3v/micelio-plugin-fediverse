@@ -10,7 +10,8 @@ import type { FederateResult } from '../types/federation-panel'
 import { sendProblem } from '../utils/problem'
 
 interface Context {
-  params: Record<string, string>
+  /** Every route that reads it declares `:documentId`. */
+  params: { documentId: string }
   query: Record<string, unknown>
   state: { userAbility?: Ability }
   status: number

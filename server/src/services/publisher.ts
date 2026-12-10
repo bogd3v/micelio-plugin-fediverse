@@ -26,6 +26,7 @@ import {
   recordSend,
 } from './federated-articles'
 import { listFollowers } from './followers'
+import { resolveSite } from './sites'
 import type { FederatedActivityType } from '../types/federated-articles'
 import type { FediverseContextData } from '../types/federation'
 
@@ -87,7 +88,7 @@ export async function sendToFollowers(
   site?: string,
   identifier?: string
 ): Promise<FanOut> {
-  const followers = await listFollowers(strapi, { site })
+  const followers = await listFollowers(strapi, { site: await resolveSite(strapi, site) })
   const reachable = followers.filter((follower) => follower.unreachableSince == null)
   const skipped = followers.length - reachable.length
   if (reachable.length === 0 && extra.length === 0) return { queued: 0, skipped }

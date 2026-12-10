@@ -7,6 +7,7 @@ import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { createRemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { decryptText, encryptText, isEncryptedEnvelope } from '../server/src/utils/key-encryption'
+import { required } from './helpers/required'
 
 const ACTIVITY_JSON = 'application/activity+json'
 /** Neutral actor handle and URI path, set before Strapi boots so WebFinger and the actor URL agree. */
@@ -126,7 +127,7 @@ describe('AES-256-GCM envelope of the actor key', () => {
   it.each(['data', 'tag', 'iv'] as const)('refuses an altered %s', (field) => {
     const envelope = encryptText(secret, key)
     const bytes = Buffer.from(envelope[field], 'base64url')
-    bytes[0] ^= 1
+    bytes.writeUInt8(bytes.readUInt8(0) ^ 1, 0)
     expect(() => decryptText({ ...envelope, [field]: bytes.toString('base64url') }, key)).toThrow(
       /ENCRYPTION_KEY/
     )
@@ -176,7 +177,7 @@ describe('Fediverse actor key encrypted at rest', () => {
 
     const row = await rawRow()
     expect(row?.value).not.toMatch(/"d":/)
-    const [entry] = await storedEntries()
+    const entry = required((await storedEntries())[0])
     expect(isEncryptedEnvelope(entry.privateJwk)).toBe(true)
     expect(entry.privateJwk).not.toHaveProperty('d')
     expect(entry.publicJwk).toHaveProperty('n')
@@ -232,12 +233,12 @@ describe('Fediverse actor key encrypted at rest', () => {
 
     await keysService.encryptStoredActorKeys(strapi)
 
-    const [entry] = await storedEntries()
+    const entry = required((await storedEntries())[0])
     expect(isEncryptedEnvelope(entry.privateJwk)).toBe(true)
     expect((await rawRow())?.value).not.toMatch(/"d":/)
     expect(entry.publicJwk).toEqual(publicJwk)
 
-    const [pair] = await keysService.getActorKeyPairs(strapi)
+    const pair = required((await keysService.getActorKeyPairs(strapi))[0])
     expect((await crypto.subtle.exportKey('jwk', pair.privateKey)).d).toBe(privateJwk.d)
 
     const document = await actorDocument()
@@ -363,9 +364,9 @@ describe('Fediverse actor key encrypted at rest', () => {
 
   it('refuses tampered ciphertext and leaves it as stored', async () => {
     await actorDocument()
-    const [entry] = await storedEntries()
+    const entry = required((await storedEntries())[0])
     const data = Buffer.from(String(entry.privateJwk.data), 'base64url')
-    data[data.length - 1] ^= 1
+    data.writeUInt8(data.readUInt8(data.length - 1) ^ 1, data.length - 1)
     await writeEntries([
       { ...entry, privateJwk: { ...entry.privateJwk, data: data.toString('base64url') } },
     ])
@@ -385,7 +386,7 @@ describe('Fediverse actor key encrypted at rest', () => {
 
     strapi.config.set('admin.secrets.encryptionKey', encryptionKey)
     await keysService.encryptStoredActorKeys(strapi)
-    const [entry] = await storedEntries()
+    const entry = required((await storedEntries())[0])
     expect(isEncryptedEnvelope(entry.privateJwk)).toBe(true)
   })
 })

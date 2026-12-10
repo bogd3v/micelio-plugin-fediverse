@@ -6,6 +6,7 @@ import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { ActorUpdate, AttributedPerson } from '../server/src/attributed-actor'
+import { required } from './helpers/required'
 
 const ACTIVITY_JSON = 'application/activity+json'
 const IRI = 'http://joinmastodon.org/ns#attributionDomains'
@@ -33,7 +34,7 @@ function person(domains?: string[]): AttributedPerson {
     id: new URL('https://cms.example.test/fediverse/user/devbog'),
     preferredUsername: 'blog',
     inbox: new URL('https://cms.example.test/fediverse/user/devbog/inbox'),
-    attributionDomains: domains,
+    ...(domains ? { attributionDomains: domains } : {}),
   })
 }
 
@@ -45,7 +46,8 @@ describe('AttributedPerson and ActorUpdate', () => {
   })
 
   it('expand to string literals, not IRIs', async () => {
-    const [node] = (await person(['blog.example.test']).toJsonLd({ format: 'expand' })) as Json[]
+    const nodes = (await person(['blog.example.test']).toJsonLd({ format: 'expand' })) as Json[]
+    const node = required(nodes[0])
     expect(node[IRI]).toEqual([{ '@value': 'blog.example.test' }])
   })
 
@@ -69,14 +71,17 @@ describe('AttributedPerson and ActorUpdate', () => {
       to: PUBLIC_COLLECTION,
     })
     for (const format of [undefined, 'compact'] as const) {
-      const json = (await update.toJsonLd({ format })) as Json
+      const json = (await update.toJsonLd(format ? { format } : {})) as Json
       const object = json.object as Json
       expect(object.attributionDomains).toEqual(['blog.example.test'])
       expect(object).not.toHaveProperty(['toot:attributionDomains'])
       expect(definesTerm(json['@context'])).toBe(true)
     }
-    const [node] = (await update.toJsonLd({ format: 'expand' })) as Json[]
-    expect((node[AS_OBJECT] as Json[])[0][IRI]).toEqual([{ '@value': 'blog.example.test' }])
+    const nodes = (await update.toJsonLd({ format: 'expand' })) as Json[]
+    const node = required(nodes[0])
+    expect(required((node[AS_OBJECT] as Json[])[0])[IRI]).toEqual([
+      { '@value': 'blog.example.test' },
+    ])
   })
 })
 

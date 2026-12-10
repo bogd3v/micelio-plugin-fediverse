@@ -72,6 +72,18 @@ describe('Fediverse federation (Phase 0 spike)', () => {
       .expect(404)
   })
 
+  it('GET /.well-known/webfinger leaves a resource that is no acct: handle to Fedify', async () => {
+    const res = await request(strapi.server.httpServer)
+      .get('/.well-known/webfinger')
+      .query({ resource: actorUrl })
+      .expect(200)
+
+    // Fedify's own answer: the plugin writes its JRD only for a handle, with the resource as subject.
+    expect(res.body.subject).toBe(actorUrl)
+    const selfLink = (res.body.links as JrdLink[]).find((link) => link.rel === 'self')
+    expect(selfLink?.href).toBe(actorUrl)
+  })
+
   it('GET /fediverse/user/devbog serves an ActivityPub Person document', async () => {
     const res = await request(strapi.server.httpServer)
       .get('/fediverse/user/devbog')

@@ -3,6 +3,7 @@ import { generateCryptoKeyPair } from '@fedify/fedify'
 import type { webcrypto } from 'node:crypto'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { encryptText } from '../server/src/utils/key-encryption'
+import { required } from './helpers/required'
 
 const ACTIVITY_JSON = 'application/activity+json'
 /** Neutral actor handle and URI path, set before Strapi boots so WebFinger and the actor URL agree. */
@@ -114,7 +115,7 @@ describe('Fediverse actor key imported by its JWK type', () => {
     await writeEntries([entry])
     const before = await rawRow()
 
-    const [pair] = await keysService.getActorKeyPairs(strapi)
+    const pair = required((await keysService.getActorKeyPairs(strapi))[0])
     expect(pair.privateKey.algorithm).toMatchObject({
       name: 'RSASSA-PKCS1-v1_5',
       hash: { name: 'SHA-256' },
@@ -133,7 +134,7 @@ describe('Fediverse actor key imported by its JWK type', () => {
     const rsa = await generateCryptoKeyPair('RSASSA-PKCS1-v1_5')
     await writeEntries([await storedEntry('main-key', rsa, ({ alg: _alg, ...jwk }) => jwk)])
 
-    const [pair] = await keysService.getActorKeyPairs(strapi)
+    const pair = required((await keysService.getActorKeyPairs(strapi))[0])
     expect(pair.privateKey.algorithm.name).toBe('RSASSA-PKCS1-v1_5')
     expect(await spkiBase64(pair.publicKey)).toBe(await spkiBase64(rsa.publicKey))
   })

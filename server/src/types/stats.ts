@@ -21,14 +21,14 @@ export interface RankingOptions {
   /** 1-based. */
   page: number
   pageSize: number
-  /** Locale of the ranked articles; the default locale when omitted. */
-  locale?: string
+  /** Locale of the ranked articles; the default locale when `undefined`. */
+  locale: string | undefined
   /** Category slug. */
-  category?: string
+  category: string | undefined
   /** Tag slug. */
-  tag?: string
+  tag: string | undefined
   /** Text the title must contain, case-insensitive. */
-  search?: string
+  search: string | undefined
 }
 
 /** One page of the ranking, most discussed first, with its pagination. */

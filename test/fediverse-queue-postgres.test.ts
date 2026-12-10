@@ -3,6 +3,7 @@ import { Client } from 'pg'
 import { waitUntil } from './helpers/wait-until'
 import { createFederationBackend } from '../server/src/utils/federation-backend'
 import { ObservedMessageQueue } from '../server/src/utils/observed-queue'
+import { required } from './helpers/required'
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? ''
 const ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef'
@@ -59,9 +60,10 @@ const TABLES = ['fedify_message_v2', 'fedify_kv_v2']
     })
 
     // What a database dump or a backup would contain while the delivery waits.
-    const [row] = await sql<{ message: string }>(
+    const rows = await sql<{ message: string }>(
       `SELECT message::text AS message FROM fedify_message_v2`
     )
+    const row = required(rows[0])
     expect(row.message).not.toContain('PRIVATE-EXPONENT')
     expect(row.message).not.toContain('"kty"')
 

@@ -60,14 +60,15 @@ async function deleteUnblocked(strapi: Core.Strapi, rows: FollowerRow[]): Promis
  * is never lost: the survivor is blocked when any of the rows was, and a row an
  * admin blocks while the merge runs is not deleted before its block has moved.
  *
- * @param rows - The rows of one actor, oldest first; at least one.
+ * @param oldest - The oldest row of the actor, the one that stays.
+ * @param duplicates - The actor's other rows, oldest first.
  */
 async function settleDuplicates(
   strapi: Core.Strapi,
   site: string,
-  rows: FollowerRow[]
+  oldest: FollowerRow,
+  duplicates: FollowerRow[]
 ): Promise<FollowerRow> {
-  const [oldest, ...duplicates] = rows
   if (duplicates.length === 0) return oldest
 
   const survivor = { ...oldest }
@@ -111,8 +112,8 @@ export async function recordFollower(
   siteId?: string
 ): Promise<FollowerRecord> {
   const site = await resolveSite(strapi, siteId)
-  const rows = await rowsOf(strapi, site, input.actorId)
-  const existing = rows.length > 0 ? await settleDuplicates(strapi, site, rows) : null
+  const [first, ...rest] = await rowsOf(strapi, site, input.actorId)
+  const existing = first ? await settleDuplicates(strapi, site, first, rest) : null
 
   if (existing) {
     if (existing.blocked) {
@@ -148,9 +149,9 @@ export async function recordFollower(
   // Another delivery may have inserted at the same time: keep the oldest row. If this
   // delivery lost, its profile fields are not written; both come from the same actor.
   // An Undo can also have removed the row already, hence the fallback.
-  const settled = await rowsOf(strapi, site, input.actorId)
+  const [oldest, ...duplicates] = await rowsOf(strapi, site, input.actorId)
   return toRecord(
-    settled.length > 0 ? await settleDuplicates(strapi, site, settled) : (created as FollowerRow)
+    oldest ? await settleDuplicates(strapi, site, oldest, duplicates) : (created as FollowerRow)
   )
 }
 

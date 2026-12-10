@@ -19,7 +19,8 @@ import {
 const CACHE_CONTROL = 'public, max-age=60'
 
 interface Context {
-  params: Record<string, string>
+  /** Every route that reads it declares `:documentId`. */
+  params: { documentId: string }
   query: Record<string, unknown>
   state: unknown
   body: unknown

@@ -4,6 +4,7 @@ import { waitUntil } from './helpers/wait-until'
 import { createFederationBackend, postgresOptions } from '../server/src/utils/federation-backend'
 import { currentObservation, ObservedMessageQueue } from '../server/src/utils/observed-queue'
 import type { DeliveryObservation } from '../server/src/types/delivery'
+import { required } from './helpers/required'
 
 const ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef'
 const PRIVATE_JWK = { kty: 'RSA', n: 'public-part', d: 'PRIVATE-EXPONENT-MUST-NOT-BE-STORED' }
@@ -168,8 +169,27 @@ describe('ObservedMessageQueue', () => {
     // A fan-out is not a delivery: it has no observation and settles nothing.
     expect(seen.map((observation) => observation?.message.attempt)).toEqual([2, undefined])
     expect(settled).toHaveLength(1)
-    expect(settled[0].failure?.error.message).toBe('refused')
+    expect(required(settled[0]).failure?.error.message).toBe('refused')
     expect(currentObservation()).toBeUndefined()
+  })
+
+  it("declares Fedify's defaults for a queue that declares neither flag, and keeps what one declares", () => {
+    const options = {
+      encryptionKey: () => null,
+      settle: async () => {},
+      onUnreadable: () => {},
+    }
+    const { queue: silent } = recordingQueue()
+    const declared: MessageQueue = { ...silent, nativeRetrial: true, atomicEnqueueMany: false }
+
+    expect(new ObservedMessageQueue(silent, options)).toMatchObject({
+      nativeRetrial: false,
+      atomicEnqueueMany: true,
+    })
+    expect(new ObservedMessageQueue(declared, options)).toMatchObject({
+      nativeRetrial: true,
+      atomicEnqueueMany: false,
+    })
   })
 
   it('settles the observation even when the handler throws', async () => {

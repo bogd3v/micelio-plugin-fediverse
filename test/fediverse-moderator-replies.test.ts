@@ -5,6 +5,7 @@ import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { getPublicRole } from './helpers/permissions'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
+import { required } from './helpers/required'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -298,7 +299,9 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       const sent = await moderatorReplies(fediverse.id, 'The one that federates')
 
       await waitUntil(() => deliveriesOf('Create').length === 1)
-      expect(deliveriesOf('Create')[0].object).toMatchObject({ id: noteUrl(sent.documentId) })
+      expect(required(deliveriesOf('Create')[0]).object).toMatchObject({
+        id: noteUrl(sent.documentId),
+      })
       expect(await noteUriOf(toLocal.id)).toBeNull()
       expect(await noteUriOf(byReader.id)).toBeNull()
       await getNote(toLocal.documentId).expect(404)
@@ -314,7 +317,7 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       const fromModerator = await moderatorReplies(parent.id, 'From the moderator')
 
       await waitUntil(() => deliveriesOf('Create').length === 1)
-      expect(deliveriesOf('Create')[0].object).toMatchObject({
+      expect(required(deliveriesOf('Create')[0]).object).toMatchObject({
         id: noteUrl(fromModerator.documentId),
       })
       expect(await noteUriOf(fromPlainAdmin.id)).toBeNull()
@@ -335,7 +338,9 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       const sent = await moderatorReplies(shown.id, 'The one that federates')
 
       await waitUntil(() => deliveriesOf('Create').length === 1)
-      expect(deliveriesOf('Create')[0].object).toMatchObject({ id: noteUrl(sent.documentId) })
+      expect(required(deliveriesOf('Create')[0]).object).toMatchObject({
+        id: noteUrl(sent.documentId),
+      })
       expect(await noteUriOf(onPending.id)).toBeNull()
       expect(await noteUriOf(toDraftArticle.id)).toBeNull()
     })

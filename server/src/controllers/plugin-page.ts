@@ -15,7 +15,8 @@ import { sendProblem, type ProblemContext } from '../utils/problem'
 const FAILURES_LIMIT = 50
 
 interface Context extends ProblemContext {
-  params: Record<string, string>
+  /** Every route that reads it declares `:documentId`. */
+  params: { documentId: string }
   query: Record<string, unknown>
   /** The admin's ability; a plugin permission has no subject, so `can` takes the action alone. */
   state: { userAbility?: { can(action: string): boolean } }

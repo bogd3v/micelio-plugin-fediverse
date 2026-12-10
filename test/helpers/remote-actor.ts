@@ -156,8 +156,8 @@ async function createRemoteActor({
     const person = new Person({
       id: new URL(actorUrl),
       preferredUsername,
-      name,
-      icon: iconUrl ? new Image({ url: new URL(iconUrl) }) : undefined,
+      name: name ?? null,
+      icon: iconUrl ? new Image({ url: new URL(iconUrl) }) : null,
       inbox: new URL(inboxUrl),
       publicKey: key,
     })
