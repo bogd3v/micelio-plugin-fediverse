@@ -57,6 +57,15 @@ async function rawRow(): Promise<{ id: number; value: string } | null> {
     .findOne({ where: { key: `${CORE_STORE_KEY_PREFIX}${await actorKeyStoreKey()}` } })
 }
 
+/** The fingerprint of the actor the plugin last sent in `Update(Person)` for the default site. */
+async function profileFingerprintStore(): Promise<{ get(): Promise<unknown> }> {
+  const site = (await strapi.db
+    .query('plugin::micelio.site')
+    .findOne({ where: { isDefault: true }, select: ['documentId'] })) as { documentId: string }
+  const store = strapi.store({ type: 'plugin', name: 'fediverse' })
+  return { get: () => store.get({ key: `profileFingerprint:${site.documentId}` }) }
+}
+
 async function storedEntries(): Promise<StoredEntry[]> {
   const row = await rawRow()
   if (!row) throw new Error('no stored key pair')
@@ -156,7 +165,13 @@ describe('Fediverse actor key encrypted at rest', () => {
     process.env.FEDIVERSE_ACTOR_IDENTIFIER = ACTOR_IDENTIFIER
     process.env.FRONTEND_URL = 'https://blog.example.test'
     await setupStrapi()
+    // Saving the username makes the plugin send `Update(Person)` after the save returns, and that
+    // reads the actor key. Wait for it to store its fingerprint: a read landing after a test's
+    // `deleteEntries()` generates a pair and stores it over whatever row is there by then.
+    const profileFingerprint = await profileFingerprintStore()
+    const sentBefore = await profileFingerprint.get()
     await setFediverseUsername(ACTOR_USERNAME)
+    await waitUntil(async () => (await profileFingerprint.get()) !== sentBefore)
 
     actorUrl = `http://${serverHost()}/fediverse/user/${ACTOR_IDENTIFIER}`
     keysService = strapi.plugin('fediverse').service('keys')
