@@ -5,6 +5,7 @@ import { writeFediverseProfile } from './helpers/fediverse-profile'
 import type { ActivityJson } from './helpers/api-types'
 import { waitUntil } from './helpers/wait-until'
 import { required } from './helpers/required'
+import { fediverseService, i18nLocales } from './helpers/strapi-services'
 
 const ARTICLE_UID = 'api::article.article'
 const CREDIT_UID = 'shared.translation-credit'
@@ -44,7 +45,7 @@ const slugify = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-
 const creditsOf = (urls: string[] = []) => urls.map((actorUrl) => ({ actorUrl }))
 
 async function ensureLocale(code: string, name: string) {
-  const locales = strapi.plugin('i18n').service('locales')
+  const locales = i18nLocales()
   if (!(await locales.findByCode(code))) await locales.create({ code, name })
 }
 
@@ -116,10 +117,10 @@ describe('Fediverse translator credits (FEP-22cd)', () => {
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader-translations' })
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterEach(async () => {

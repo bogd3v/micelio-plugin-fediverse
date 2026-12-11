@@ -6,7 +6,7 @@ async function waitUntil<T>(
   const deadline = Date.now() + timeoutMs
   for (;;) {
     const value = await predicate()
-    if (value) return value as NonNullable<T>
+    if (value) return value
     if (Date.now() > deadline) {
       throw new Error('Timed out waiting for condition')
     }

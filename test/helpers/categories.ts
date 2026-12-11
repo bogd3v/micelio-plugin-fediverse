@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
+import { i18nLocales } from './strapi-services'
 
 // The core is loaded as CommonJS, as Strapi loads it (see ./fediverse-profile.ts).
 const { SITE_UID } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 const CATEGORY_UID = 'plugin::micelio.category'
 
@@ -22,7 +24,7 @@ async function defaultSiteRelation(): Promise<{ id: number }> {
  * language can name them. Call it after `setupStrapi()` and after the locales are created.
  */
 async function createCategories(): Promise<void> {
-  const locales = (await strapi.plugin('i18n').service('locales').find()) as { code: string }[]
+  const locales = await i18nLocales().find()
   const site = await defaultSiteRelation()
   for (const slug of ['ia', 'linux']) {
     const created = await strapi

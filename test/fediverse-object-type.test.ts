@@ -70,7 +70,9 @@ describe('Fediverse federation (#305: object shape, Article or Note)', () => {
     await setObjectType(null)
     await settle(300)
     await remote.close()
-    const rows = await strapi.db.query('plugin::fediverse.follower').findMany()
+    const rows = (await strapi.db.query('plugin::fediverse.follower').findMany()) as {
+      documentId: string
+    }[]
     for (const row of rows) {
       await strapi.db
         .query('plugin::fediverse.follower')
@@ -109,7 +111,7 @@ describe('Fediverse federation (#305: object shape, Article or Note)', () => {
     })
 
     it(`keeps the image and the cover credit line on a ${apType}`, async () => {
-      const cover = await strapi.db.query('plugin::upload.file').create({
+      const cover = (await strapi.db.query('plugin::upload.file').create({
         data: {
           name: 'cover.png',
           hash: `cover_${objectType}`,
@@ -120,7 +122,7 @@ describe('Fediverse federation (#305: object shape, Article or Note)', () => {
           provider: 'local',
           alternativeText: 'A cover',
         },
-      })
+      })) as { id: number }
       const draft = await createPublished({
         cover: cover.id,
         coverCredit: {

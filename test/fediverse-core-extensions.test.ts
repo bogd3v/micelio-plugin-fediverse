@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
 import path from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -13,11 +14,13 @@ import { createSite } from './helpers/sites'
 
 import { cleanupStrapi, setupStrapi } from './strapi'
 import { required } from './helpers/required'
+import { adminRoles, adminTokenOf, adminUsers, fediverseService } from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 // The core is loaded as CommonJS, as Strapi loads it (see `helpers/sites.ts`).
 const { missingLocales } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const WORK = path.join(ROOT, '.tmp', `core-extensions-${process.env.VITEST_POOL_ID ?? '1'}`)
@@ -43,14 +46,14 @@ describe('The extension points of the core: the Fediverse page, status checks an
   let counter = 0
 
   const extensions = () =>
-    strapi.plugin('micelio').service('extensions') as {
+    strapi.plugin('micelio').service<{
       adminPages(): Registered[]
       statusChecks(): Registered[]
       exportSections(): { id: string; version: string; personalData: boolean; permission: string }[]
       runStatusChecks(sites: { documentId: string; slug: string }[]): Promise<void>
-    }
+    }>('extensions')
   const siteExport = () =>
-    strapi.plugin('micelio').service('siteExport') as {
+    strapi.plugin('micelio').service<{
       export(request: { site: string; include?: string[] }, output: Writable): Promise<unknown>
       import(
         source: Readable,
@@ -59,22 +62,23 @@ describe('The extension points of the core: the Fediverse page, status checks an
         plugins: Record<string, { imported: number; skipped: number }>
         skippedPlugins: { id: string; reason: string }[]
       }>
-    }
-  const followers = () => strapi.plugin('fediverse').service('followers')
+    }>('siteExport')
+  const followers = () => fediverseService('followers')
 
   async function adminWith(actions: string[]): Promise<string> {
     counter += 1
-    const role = await strapi
-      .service('admin::role')
-      .create({ name: `Extensions role ${counter}`, description: 'test' })
+    const role = await adminRoles().create({
+      name: `Extensions role ${counter}`,
+      description: 'test',
+    })
     if (actions.length > 0) {
-      await strapi.service('admin::role').assignPermissions(
+      await adminRoles().assignPermissions(
         role.id,
         actions.map((action) => ({ action, subject: null, properties: {}, conditions: [] }))
       )
     }
     const email = `extensions-${counter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Ext',
@@ -83,7 +87,7 @@ describe('The extension points of the core: the Fediverse page, status checks an
       roles: [role.id],
     })
     const res = await request(server).post('/admin/login').send({ email, password: PASSWORD })
-    return res.body.data.token ?? res.body.data.accessToken
+    return adminTokenOf(res)
   }
 
   /** The archive of a site as a file in the work folder, exported with the given sections. */
@@ -135,12 +139,11 @@ describe('The extension points of the core: the Fediverse page, status checks an
         .get('/micelio/admin-pages')
         .set('Authorization', `Bearer ${token}`)
         .expect(200)
-      return res.body.data as {
-        id: string
-        group: string
-        to: string
-        label: Registered['label']
-      }[]
+      return (
+        res.body as {
+          data: { id: string; group: string; to: string; label: Registered['label'] }[]
+        }
+      ).data
     }
 
     expect(await listed(readerToken)).toEqual([
@@ -165,7 +168,9 @@ describe('The extension points of the core: the Fediverse page, status checks an
       }
 
       await extensions().runStatusChecks([{ documentId: row.documentId, slug: row.slug }])
-      const status = await request(server)
+      const status: TypedResponse<{ data: { plugins: { fediverse: unknown } } }> = await request(
+        server
+      )
         .get('/micelio/status')
         .set('Authorization', `Bearer ${readerToken}`)
         .expect(200)
@@ -187,7 +192,9 @@ describe('The extension points of the core: the Fediverse page, status checks an
       ])
 
       // The card is the caller's own: a role without `plugin::fediverse.read` does not get it.
-      const hidden = await request(server)
+      const hidden: TypedResponse<{ data: { plugins: { fediverse?: unknown } } }> = await request(
+        server
+      )
         .get('/micelio/status')
         .set('Authorization', `Bearer ${strangerToken}`)
         .expect(200)
@@ -256,7 +263,7 @@ describe('The extension points of the core: the Fediverse page, status checks an
         .expect(200)
 
       expect(asked).toEqual(['acct:page-b@page-b.example.test'])
-      const webfinger = (res.body.checks as { id: string; ok: boolean | null }[]).find(
+      const webfinger = (res.body as { checks: { id: string; ok: boolean | null }[] }).checks.find(
         (check) => check.id === 'webfinger'
       )
       expect(webfinger?.ok).toBe(true)
@@ -304,8 +311,8 @@ describe('The extension points of the core: the Fediverse page, status checks an
           version: '1.0',
           personalData: true,
           permission: 'plugin::fediverse.manage',
-          write: expect.any(Function),
-          read: expect.any(Function),
+          write: expect.any(Function) as unknown,
+          read: expect.any(Function) as unknown,
         },
       ])
     })

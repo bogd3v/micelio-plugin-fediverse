@@ -4,6 +4,8 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { createCategories, defaultSiteRelation } from './helpers/categories'
 import type { RankedArticle } from '../server/src/types/stats'
 import type { InteractionType } from '../server/src/types/interactions'
+import { fediverseService, i18nLocales } from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -27,6 +29,14 @@ interface CommentOptions {
   handle?: boolean
   removed?: boolean
   authorId?: string
+}
+
+/**
+ * What the suite reads of a body of the stats routes: counts by `documentId`, or the ranking's page.
+ */
+type StatsBody = Record<string, unknown> & {
+  data: unknown
+  meta: { pagination: { page: number; pageSize: number; pageCount: number; total: number } }
 }
 
 describe('Fediverse batch stats and ranking', () => {
@@ -69,14 +79,11 @@ describe('Fediverse batch stats and ranking', () => {
 
   async function interact(documentId: string, type: InteractionType, actorId?: string) {
     actorCounter += 1
-    await strapi
-      .plugin('fediverse')
-      .service('interactions')
-      .recordInteraction(strapi, {
-        type,
-        actorId: actorId ?? `https://remote.example/users/fan${actorCounter}`,
-        articleDocumentId: documentId,
-      })
+    await fediverseService('interactions').recordInteraction(strapi, {
+      type,
+      actorId: actorId ?? `https://remote.example/users/fan${actorCounter}`,
+      articleDocumentId: documentId,
+    })
   }
 
   async function comment(
@@ -108,7 +115,7 @@ describe('Fediverse batch stats and ranking', () => {
     process.env.FEDIVERSE_ENABLED = 'true'
     process.env.FEDIVERSE_ACTOR_IDENTIFIER = process.env.FEDIVERSE_ACTOR_IDENTIFIER || 'devbog'
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -191,7 +198,7 @@ describe('Fediverse batch stats and ranking', () => {
 
   describe('GET /api/fediverse/articles/stats', () => {
     it('returns likes, boosts and approved fediverse replies for each published article', async () => {
-      const res = await get('/api/fediverse/articles/stats', {
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/stats', {
         documentIds: [articles.a, articles.b, articles.c, articles.d].join(','),
       }).expect(200)
 
@@ -210,9 +217,9 @@ describe('Fediverse batch stats and ranking', () => {
       try {
         await comment(documentId, { handle: false })
 
-        const res = await get('/api/fediverse/articles/stats', { documentIds: documentId }).expect(
-          200
-        )
+        const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/stats', {
+          documentIds: documentId,
+        }).expect(200)
 
         expect(res.body[documentId]).toEqual({ likes: 0, boosts: 0, replies: 1 })
       } finally {
@@ -224,7 +231,7 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('leaves out unpublished and unknown articles', async () => {
-      const res = await get('/api/fediverse/articles/stats', {
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/stats', {
         documentIds: `${articles.a},${articles.draft},does-not-exist`,
       }).expect(200)
       expect(Object.keys(res.body)).toEqual([articles.a])
@@ -237,14 +244,18 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('keeps the per-article route working', async () => {
-      const res = await get(`/api/fediverse/articles/${articles.a}/stats`).expect(200)
+      const res: TypedResponse<StatsBody> = await get(
+        `/api/fediverse/articles/${articles.a}/stats`
+      ).expect(200)
       expect(res.body).toEqual({ likes: 2, boosts: 1 })
     })
   })
 
   describe('GET /api/fediverse/articles/ranking', () => {
     it('orders by likes + boosts + replies, newest first on ties, zeros last', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { pageSize: 10 }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        pageSize: 10,
+      }).expect(200)
 
       expect(res.headers['cache-control']).toBe('public, max-age=60')
       expect(res.body.data).toEqual([
@@ -257,12 +268,14 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('paginates over the whole blog', async () => {
-      const first = await get('/api/fediverse/articles/ranking', { page: 1, pageSize: 3 }).expect(
-        200
-      )
-      const second = await get('/api/fediverse/articles/ranking', { page: 2, pageSize: 3 }).expect(
-        200
-      )
+      const first: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        page: 1,
+        pageSize: 3,
+      }).expect(200)
+      const second: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        page: 2,
+        pageSize: 3,
+      }).expect(200)
 
       expect((first.body.data as RankedArticle[]).map((row) => row.documentId)).toEqual([
         articles.a,
@@ -276,12 +289,14 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('defaults to six per page', async () => {
-      const res = await get('/api/fediverse/articles/ranking').expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking').expect(200)
       expect(res.body.meta.pagination.pageSize).toBe(6)
     })
 
     it('narrows the ranking to a category', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { category: 'ia' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        category: 'ia',
+      }).expect(200)
       expect((res.body.data as RankedArticle[]).map((row) => row.documentId)).toEqual([
         articles.a,
         articles.c,
@@ -290,13 +305,15 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('narrows the ranking to titles containing the search, case-insensitive', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { search: 'rag' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        search: 'rag',
+      }).expect(200)
       expect((res.body.data as RankedArticle[]).map((row) => row.documentId)).toEqual([
         articles.a,
         articles.c,
       ])
 
-      const both = await get('/api/fediverse/articles/ranking', {
+      const both: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
         category: 'ia',
         search: 'evaluation',
       }).expect(200)
@@ -305,7 +322,7 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('paginates the filtered ranking', async () => {
-      const second = await get('/api/fediverse/articles/ranking', {
+      const second: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
         category: 'ia',
         page: 2,
         pageSize: 1,
@@ -317,12 +334,16 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('treats % and _ in the search as plain text', async () => {
-      const percent = await get('/api/fediverse/articles/ranking', { search: '100%' }).expect(200)
+      const percent: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        search: '100%',
+      }).expect(200)
       expect((percent.body.data as RankedArticle[]).map((row) => row.documentId)).toEqual([
         articles.b,
       ])
 
-      const wildcard = await get('/api/fediverse/articles/ranking', { search: '%%%' }).expect(200)
+      const wildcard: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        search: '%%%',
+      }).expect(200)
       expect(wildcard.body.data).toEqual([])
       expect(wildcard.body.meta.pagination).toEqual({
         page: 1,
@@ -333,13 +354,17 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('returns an empty page for an unknown category', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { category: 'nope' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        category: 'nope',
+      }).expect(200)
       expect(res.body.data).toEqual([])
       expect(res.body.meta.pagination.total).toBe(0)
     })
 
     it('narrows the ranking to a tag', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { tag: 'vue' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        tag: 'vue',
+      }).expect(200)
       expect((res.body.data as RankedArticle[]).map((row) => row.documentId)).toEqual([
         articles.a,
         articles.b,
@@ -349,7 +374,7 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('combines the tag with the category', async () => {
-      const res = await get('/api/fediverse/articles/ranking', {
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
         tag: 'vue',
         category: 'ia',
       }).expect(200)
@@ -358,13 +383,15 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('returns an empty page for an unknown tag', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { tag: 'nope' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        tag: 'nope',
+      }).expect(200)
       expect(res.body.data).toEqual([])
       expect(res.body.meta.pagination.total).toBe(0)
     })
 
     it('paginates the ranking filtered by tag', async () => {
-      const second = await get('/api/fediverse/articles/ranking', {
+      const second: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
         tag: 'vue',
         page: 2,
         pageSize: 2,
@@ -376,19 +403,25 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('ignores searches shorter than three letters', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { search: 'ra' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        search: 'ra',
+      }).expect(200)
       expect(res.body.meta.pagination.total).toBe(4)
     })
 
     it('lists the articles published in the requested locale', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { locale: 'es' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        locale: 'es',
+      }).expect(200)
       expect(res.body.data).toEqual([{ documentId: articles.e, likes: 1, boosts: 0, replies: 0 }])
       expect(res.body.meta.pagination.total).toBe(1)
     })
 
     it('clamps a page above the maximum instead of failing in the database', async () => {
       for (const page of ['99999999999999999999', '10001', '9007199254740993']) {
-        const res = await get('/api/fediverse/articles/ranking', { page }).expect(200)
+        const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+          page,
+        }).expect(200)
         expect(res.body.meta.pagination.page).toBe(10_000)
         expect(res.body.data).toEqual([])
       }
@@ -396,7 +429,9 @@ describe('Fediverse batch stats and ranking', () => {
 
     it('falls back to the first page for a negative or non-numeric page', async () => {
       for (const page of ['-3', '0', 'abc']) {
-        const res = await get('/api/fediverse/articles/ranking', { page }).expect(200)
+        const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+          page,
+        }).expect(200)
         expect(res.body.meta.pagination.page).toBe(1)
       }
     })
@@ -409,7 +444,9 @@ describe('Fediverse batch stats and ranking', () => {
     })
 
     it('treats an empty locale as absent', async () => {
-      const res = await get('/api/fediverse/articles/ranking', { locale: '' }).expect(200)
+      const res: TypedResponse<StatsBody> = await get('/api/fediverse/articles/ranking', {
+        locale: '',
+      }).expect(200)
       expect(res.body.meta.pagination.total).toBe(4)
     })
 

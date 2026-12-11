@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
+import { adminRoles, adminTokenOf, adminUsers, fediverseService } from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 const SITE_UID = 'plugin::micelio.site'
 const ARTICLE_UID = 'api::article.article'
@@ -19,7 +21,7 @@ describe('The federation state of a site', () => {
   let article: string
   let superToken: string
 
-  const followers = (): FollowersService => strapi.plugin('fediverse').service('followers')
+  const followers = (): FollowersService => fediverseService('followers')
   const server = () => strapi.server.httpServer
   const as = (token: string) => ({ Authorization: `Bearer ${token}` })
 
@@ -50,8 +52,8 @@ describe('The federation state of a site', () => {
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
     article = draft.documentId
 
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = await adminRoles().getSuperAdmin()
+    await adminUsers().create({
       email: 'scope-super@example.test',
       password: PASSWORD,
       firstname: 'Scope',
@@ -63,7 +65,7 @@ describe('The federation state of a site', () => {
       .post('/admin/login')
       .send({ email: 'scope-super@example.test', password: PASSWORD })
       .expect(200)
-    superToken = login.body.data.token ?? login.body.data.accessToken
+    superToken = adminTokenOf(login)
   })
 
   afterAll(async () => {
@@ -73,10 +75,11 @@ describe('The federation state of a site', () => {
   it('does not return a follower of site A in the followers collection, the stats or the page of site B', async () => {
     const actorId = 'https://remote.example/users/follower-of-a'
     await followers().recordFollower(strapi, { actorId }, siteA)
-    await strapi
-      .plugin('fediverse')
-      .service('interactions')
-      .recordInteraction(strapi, { type: 'like', actorId, articleDocumentId: article }, siteA)
+    await fediverseService('interactions').recordInteraction(
+      strapi,
+      { type: 'like', actorId, articleDocumentId: article },
+      siteA
+    )
 
     // The followers collection (what the actor's `followers` URI serves), and its counter.
     expect(
@@ -87,7 +90,7 @@ describe('The federation state of a site', () => {
     expect(await followers().countFollowers(strapi, { site: siteB })).toBe(0)
 
     // The stats: the content API names the site with `?site=<slug>`, and without it is the default.
-    const stats = (site?: string) =>
+    const stats = (site?: string): PromiseLike<TypedResponse<Record<string, unknown>>> =>
       request(server())
         .get('/api/fediverse/articles/stats')
         .query({ documentIds: article, ...(site ? { site } : {}) })
@@ -110,9 +113,9 @@ describe('The federation state of a site', () => {
         .get('/fediverse-panel/followers')
         .query(site ? { site } : {})
         .set(as(superToken))
-    const own = await page().expect(200)
+    const own: TypedResponse<{ followers: unknown }> = await page().expect(200)
     expect(own.body.followers).toHaveLength(1)
-    const other = await page('site-b').expect(200)
+    const other: TypedResponse<{ followers: unknown }> = await page('site-b').expect(200)
     expect(other.body.followers).toEqual([])
     await page('nope').expect(404)
 
@@ -129,12 +132,13 @@ describe('The federation state of a site', () => {
 
   it('counts the interactions of the site whose host the stats request was made to', async () => {
     const actorId = 'https://remote.example/users/fan-of-a'
-    await strapi
-      .plugin('fediverse')
-      .service('interactions')
-      .recordInteraction(strapi, { type: 'boost', actorId, articleDocumentId: article }, siteA)
+    await fediverseService('interactions').recordInteraction(
+      strapi,
+      { type: 'boost', actorId, articleDocumentId: article },
+      siteA
+    )
 
-    const stats = (host?: string) =>
+    const stats = (host?: string): PromiseLike<TypedResponse<Record<string, unknown>>> =>
       request(server())
         .get('/api/fediverse/articles/stats')
         .query({ documentIds: article })

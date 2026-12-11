@@ -4,6 +4,7 @@ import { Client } from 'pg'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { createRemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
+import { fediverseService } from './helpers/strapi-services'
 
 const ARTICLE_UID = 'api::article.article'
 const FOLLOWER_UID = 'plugin::fediverse.follower'
@@ -21,7 +22,7 @@ const ROW_UID = 'plugin::fediverse.federated-article'
       await client.connect()
       try {
         const result = await client.query('SELECT count(*)::int AS n FROM fedify_message_v2')
-        return result.rows[0].n as number
+        return (result.rows[0] as { n: number }).n
       } finally {
         await client.end()
       }
@@ -44,10 +45,10 @@ const ROW_UID = 'plugin::fediverse.federated-article'
 
       try {
         await setupStrapi()
-        await strapi
-          .plugin('fediverse')
-          .service('followers')
-          .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+        await fediverseService('followers').recordFollower(strapi, {
+          actorId: remote.actorUrl,
+          inbox: remote.inboxUrl,
+        })
         const title = `Restart article ${Date.now()}`
         const draft = await strapi.documents(ARTICLE_UID).create({
           data: { title, slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), description: 'x' },
@@ -89,9 +90,9 @@ const ROW_UID = 'plugin::fediverse.federated-article'
         // The 2 refused attempts plus every delivery that was accepted.
         expect(remote.inboxAttempts).toBe(2 + remote.inboxDeliveries.length)
 
-        const row = await strapi.db
+        const row = (await strapi.db
           .query(ROW_UID)
-          .findOne({ where: { articleDocumentId: draft.documentId } })
+          .findOne({ where: { articleDocumentId: draft.documentId } })) as { status: string }
         expect(row.status).toBe('created')
         await strapi.db.query(FOLLOWER_UID).deleteMany({})
       } finally {

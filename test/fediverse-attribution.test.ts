@@ -7,6 +7,7 @@ import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { ActorUpdate, AttributedPerson } from '../server/src/attributed-actor'
 import { required } from './helpers/required'
+import { fediverseService } from './helpers/strapi-services'
 
 const ACTIVITY_JSON = 'application/activity+json'
 const IRI = 'http://joinmastodon.org/ns#attributionDomains'
@@ -98,9 +99,7 @@ describe('Fediverse author attribution (actor and Update(Person))', () => {
 
   /** The `Update(Person)` deliveries the remote follower has received. */
   function profileUpdates(): Json[] {
-    return remote.inboxDeliveries.filter(
-      (a) => a.type === 'Update' && a.object?.type === 'Person'
-    ) as unknown as Json[]
+    return remote.inboxDeliveries.filter((a) => a.type === 'Update' && a.object?.type === 'Person')
   }
 
   beforeAll(async () => {
@@ -109,10 +108,10 @@ describe('Fediverse author attribution (actor and Update(Person))', () => {
     process.env.FRONTEND_URL = 'https://blog.example.test'
     remote = await createRemoteActor({ preferredUsername: 'attribution-reader' })
     await setupStrapi()
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
     // The domains are the hosts of the site.
     await updateDefaultSite({ hosts: ['blog.example.test'] })
   })

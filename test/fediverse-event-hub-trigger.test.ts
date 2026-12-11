@@ -3,6 +3,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { writeFediverseProfile } from './helpers/fediverse-profile'
+import { coreHooks, fediverseService } from './helpers/strapi-services'
 
 const ARTICLE_UID = 'api::article.article'
 const ROW_UID = 'plugin::fediverse.federated-article'
@@ -24,10 +25,10 @@ describe('Fediverse federation (strapi.eventHub, a type without editorial)', () 
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader' })
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterEach(async () => {
@@ -78,7 +79,7 @@ describe('Fediverse federation (strapi.eventHub, a type without editorial)', () 
     await waitUntil(() => deliveriesOf('Create')[0])
 
     // The core fires these only for a type made with `withEditorial`; the plugin does not rely on it.
-    const hooks = strapi.plugin('micelio').service('hooks')
+    const hooks = coreHooks()
     await hooks.runAfter('afterPublish', {
       site: null,
       type: ARTICLE_UID,

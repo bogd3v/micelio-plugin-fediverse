@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import packageJson from '../package.json'
 import { cleanupStrapi, setupStrapi } from './strapi'
 import { required } from './helpers/required'
+import { adminActionIds } from './helpers/strapi-services'
 
 // The package as npm publishes it: packed, unpacked into a node_modules folder, and loaded by a
 // clean Strapi the way a host loads it (`./strapi-server` of the installed package). The folder
@@ -132,7 +133,7 @@ describe('the packed package', () => {
   })
 
   it('registers the permission actions of the plugin', () => {
-    const actions = strapi.service('admin::permission').actionProvider.keys() as string[]
+    const actions = adminActionIds()
     expect(actions).toEqual(
       expect.arrayContaining(['plugin::fediverse.read', 'plugin::fediverse.manage'])
     )

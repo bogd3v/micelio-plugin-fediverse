@@ -9,6 +9,8 @@ import { updateDefaultSite, writeFediverseProfile } from './helpers/fediverse-pr
 import type { Modules } from '@strapi/strapi'
 import type followers from '../server/src/services/followers'
 import { required } from './helpers/required'
+import { fediverseService } from './helpers/strapi-services'
+import type { FollowerRecord } from '../server/src/types/followers'
 
 const ACTIVITY_JSON = 'application/activity+json'
 
@@ -37,7 +39,7 @@ async function writeGlobal(data: Modules.Documents.Params.Data.Input<'api::globa
 }
 
 async function createImage(name: string): Promise<{ id: number }> {
-  return strapi.db.query('plugin::upload.file').create({
+  return (await strapi.db.query('plugin::upload.file').create({
     data: {
       name,
       hash: name.replace(/\W/g, '_'),
@@ -47,11 +49,13 @@ async function createImage(name: string): Promise<{ id: number }> {
       url: `/uploads/${name}`,
       provider: 'local',
     },
-  })
+  })) as { id: number }
 }
 
 async function clearFollowers() {
-  const rows = await strapi.db.query('plugin::fediverse.follower').findMany()
+  const rows = (await strapi.db.query('plugin::fediverse.follower').findMany()) as {
+    documentId: string
+  }[]
   for (const row of rows) {
     await strapi.db
       .query('plugin::fediverse.follower')
@@ -144,7 +148,9 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
     })
     const profile = await strapi
       .plugin('fediverse')
-      .service('actor-profile')
+      .service<{ getActorProfile(strapi: object, actorUrl: string): Promise<{ name: string }> }>(
+        'actor-profile'
+      )
       .getActorProfile({ ...strapi, documents }, actorUrl)
 
     expect(profile.name).toBe('Micelio')
@@ -225,7 +231,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
   })
 
   it('persists the actor key pair instead of regenerating it on every request', async () => {
-    const keysService = strapi.plugin('fediverse').service('keys')
+    const keysService = fediverseService('keys')
     const stored = await keysService.getStoredKeyPairEntries(strapi)
     expect(stored).not.toBeNull()
 
@@ -291,9 +297,9 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
 
       await expect(followersService.removeFollower(strapi, created.actorId)).resolves.toBe(false)
 
-      const row = await strapi.db
+      const row = (await strapi.db
         .query('plugin::fediverse.follower')
-        .findOne({ where: { actorId: created.actorId } })
+        .findOne({ where: { actorId: created.actorId } })) as FollowerRecord | null
       expect(row?.blocked).toBe(true)
 
       const reFollowed = await followersService.recordFollower(strapi, {
@@ -305,7 +311,9 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
     describe('duplicate rows for one actor', () => {
       const followerQuery = () => strapi.db.query('plugin::fediverse.follower')
       const rowsOf = (actorId: string) =>
-        followerQuery().findMany({ where: { actorId }, orderBy: { id: 'asc' } })
+        followerQuery().findMany({ where: { actorId }, orderBy: { id: 'asc' } }) as Promise<
+          [FollowerRecord, ...FollowerRecord[]]
+        >
       // `unique: true` creates no database index, so concurrent Follows can leave two rows.
       const insertDuplicates = async (actorId: string, blockedFlags: boolean[]) => {
         for (const blocked of blockedFlags) {
@@ -479,10 +487,11 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         })
         expect(res.ok).toBe(true)
 
-        const row = await waitUntil(() =>
-          strapi.db
-            .query('plugin::fediverse.follower')
-            .findOne({ where: { actorId: remote.actorUrl } })
+        const row = await waitUntil(
+          () =>
+            strapi.db
+              .query('plugin::fediverse.follower')
+              .findOne({ where: { actorId: remote.actorUrl } }) as Promise<FollowerRecord | null>
         )
         expect(row.avatar ?? null).toBe(expected)
       } finally {
@@ -522,9 +531,9 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         expect(blocked.inboxDeliveries.find((activity) => activity.type === 'Accept')).toBe(
           undefined
         )
-        const kept = await strapi.db
+        const kept = (await strapi.db
           .query('plugin::fediverse.follower')
-          .findOne({ where: { actorId: blocked.actorUrl } })
+          .findOne({ where: { actorId: blocked.actorUrl } })) as FollowerRecord | null
         expect(kept?.blocked).toBe(true)
       } finally {
         await blocked.close()
@@ -547,7 +556,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         // Give the (synchronously-processed) listener a moment to run, then
         // confirm it did not record a follower for a Follow aimed elsewhere.
         await new Promise((resolve) => setTimeout(resolve, 200))
-        const row = await strapi.db
+        const row: unknown = await strapi.db
           .query('plugin::fediverse.follower')
           .findOne({ where: { actorId: remote.actorUrl } })
         expect(row).toBeNull()
@@ -579,7 +588,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         expect(res.ok).toBe(true)
 
         await waitUntil(async () => {
-          const row = await strapi.db
+          const row: unknown = await strapi.db
             .query('plugin::fediverse.follower')
             .findOne({ where: { actorId: remote.actorUrl } })
           return row === null || row === undefined
@@ -633,15 +642,15 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         // sentinel's removal confirms the listeners above have already run.
         expect((await undo(sentinel)).ok).toBe(true)
         await waitUntil(async () => {
-          const gone = await strapi.db
+          const gone: unknown = await strapi.db
             .query('plugin::fediverse.follower')
             .findOne({ where: { actorId: sentinel.actorUrl } })
           return gone === null || gone === undefined
         })
 
-        const kept = await strapi.db
+        const kept = (await strapi.db
           .query('plugin::fediverse.follower')
-          .findOne({ where: { actorId: blocked.actorUrl } })
+          .findOne({ where: { actorId: blocked.actorUrl } })) as FollowerRecord | null
         expect(kept?.blocked).toBe(true)
       } finally {
         await blocked.close()
@@ -673,7 +682,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         expect(res.ok).toBe(true)
         await new Promise((resolve) => setTimeout(resolve, 500))
 
-        const row = await strapi.db
+        const row: unknown = await strapi.db
           .query('plugin::fediverse.follower')
           .findOne({ where: { actorId: victimId } })
         expect(row).not.toBeNull()
@@ -700,7 +709,7 @@ describe('Fediverse federation (Phase 1: actor, keys, followers)', () => {
         expect(res.ok).toBe(true)
 
         await waitUntil(async () => {
-          const row = await strapi.db
+          const row: unknown = await strapi.db
             .query('plugin::fediverse.follower')
             .findOne({ where: { actorId: remote.actorUrl } })
           return row === null || row === undefined

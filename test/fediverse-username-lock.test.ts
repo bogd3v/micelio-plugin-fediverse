@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setFediverseUsername } from './helpers/fediverse-profile'
 import { createSite, readSite, SECTION } from './helpers/sites'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
+import { adminRoles, adminTokenOf, adminUsers, fediverseService } from './helpers/strapi-services'
 
 const SITE_UID = 'plugin::micelio.site'
 const PASSWORD = 'Lock-admin-1'
@@ -30,8 +31,8 @@ describe('The username of a site cannot change while its actor has followers', (
     await setupStrapi()
     await setFediverseUsername('bogdev')
 
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = await adminRoles().getSuperAdmin()
+    await adminUsers().create({
       email: 'lock-super@example.test',
       password: PASSWORD,
       firstname: 'Lock',
@@ -43,7 +44,7 @@ describe('The username of a site cannot change while its actor has followers', (
       .post('/admin/login')
       .send({ email: 'lock-super@example.test', password: PASSWORD })
       .expect(200)
-    token = login.body.data.token ?? login.body.data.accessToken
+    token = adminTokenOf(login)
   })
 
   afterAll(async () => {
@@ -53,10 +54,9 @@ describe('The username of a site cannot change while its actor has followers', (
 
   it('answers 409 username-locked to a change of the username of a site whose actor has a follower', async () => {
     const { documentId } = await readSite()
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: 'https://remote.example/users/locker' })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: 'https://remote.example/users/locker',
+    })
 
     const res = await edit(documentId, { fediverse: { username: 'renamed' } })
 
@@ -96,10 +96,9 @@ describe('The username of a site cannot change while its actor has followers', (
   it('counts a write by what it leaves: a component written without its id empties the username', async () => {
     const { documentId } = await readSite()
     await setFediverseUsername('renamed')
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: 'https://remote.example/users/partial' })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: 'https://remote.example/users/partial',
+    })
     const stored = (await strapi.db
       .query(SITE_UID)
       .findOne({ where: { documentId }, populate: { fediverse: true } })) as {
@@ -135,10 +134,11 @@ describe('The username of a site cannot change while its actor has followers', (
 
   it('does not refuse a username that is the identifier, which changes no handle', async () => {
     const second = await createSite('locksame')
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: 'https://remote.example/users/same' }, second)
+    await fediverseService('followers').recordFollower(
+      strapi,
+      { actorId: 'https://remote.example/users/same' },
+      second
+    )
 
     await edit(second, { fediverse: { username: 'locksame' } }).expect(200)
     await edit(second, { fediverse: { username: 'other' } }).expect(409)

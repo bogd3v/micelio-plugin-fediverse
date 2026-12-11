@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
 import { updateDefaultSite, writeFediverseProfile } from './helpers/fediverse-profile'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import {
@@ -14,10 +15,11 @@ import {
 import { waitUntil } from './helpers/wait-until'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { required } from './helpers/required'
+import { fediverseService } from './helpers/strapi-services'
 
 const { missingLocales } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 const ACTIVITY_JSON = 'application/activity+json'
 const ARTICLE_UID = 'api::article.article'
@@ -44,10 +46,10 @@ describe('One actor per site, from the fediverse profile of the site', () => {
     process.env.FRONTEND_URL = 'https://blog.example.test'
     remote = await createRemoteActor({ preferredUsername: 'site-actor-reader' })
     await setupStrapi()
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterAll(async () => {
@@ -125,7 +127,9 @@ describe('One actor per site, from the fediverse profile of the site', () => {
       )
       expect(accept.actor).toBe(actor)
       const { documentId } = await readSite(await siteIdOf('site-b'))
-      const service = strapi.plugin('fediverse').service('followers')
+      const service = strapi.plugin('fediverse').service<{
+        listFollowers(strapi: object, options?: { site: string }): Promise<Json[]>
+      }>('followers')
       expect(
         (await service.listFollowers(strapi, { site: documentId })).map((row: Json) => row.actorId)
       ).toEqual([follower.actorUrl])
@@ -139,10 +143,16 @@ describe('One actor per site, from the fediverse profile of the site', () => {
   })
 
   it('registers the fediverse-actor section with its label in both locales', () => {
-    const extensions = strapi.plugin('micelio').service('extensions')
+    const extensions = strapi.plugin('micelio').service<{
+      siteSections(): { id: string }[]
+      siteSectionAttribute(id: string): string
+    }>('extensions')
     const section = extensions
       .siteSections()
-      .find((candidate: { id: string }) => candidate.id === 'fediverse-actor')
+      .find((candidate) => candidate.id === 'fediverse-actor') as {
+      id: string
+      label: Parameters<typeof missingLocales>[0]
+    }
     expect(section).toMatchObject({
       component: 'fediverse.actor',
       panel: 'fediverse.actor',

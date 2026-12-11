@@ -5,6 +5,14 @@ import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { writeFediverseProfile } from './helpers/fediverse-profile'
 import { required } from './helpers/required'
+import {
+  adminRoles,
+  adminTokenOf,
+  adminUsers,
+  fediverseService,
+  i18nLocales,
+} from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 const ARTICLE_UID = 'api::article.article'
 const ROW_UID = 'plugin::fediverse.federated-article'
@@ -88,8 +96,8 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
       })
     ).documentId
 
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = await adminRoles().getSuperAdmin()
+    await adminUsers().create({
       email: 'editorial-super@example.test',
       password: PASSWORD,
       firstname: 'Editorial',
@@ -101,13 +109,13 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
       .post('/admin/login')
       .send({ email: 'editorial-super@example.test', password: PASSWORD })
       .expect(200)
-    token = res.body.data.token ?? res.body.data.accessToken
+    token = adminTokenOf(res)
   })
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader-b' })
     defaultRemote = await createRemoteActor({ preferredUsername: 'reader-default' })
-    const followers = strapi.plugin('fediverse').service('followers')
+    const followers = fediverseService('followers')
     await followers.recordFollower(
       strapi,
       { actorId: remote.actorUrl, inbox: remote.inboxUrl },
@@ -231,7 +239,7 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
       await strapi.eventHub.emit(action, {
         uid: ARTICLE_UID,
         entry: { documentId, locale: 'en' },
-      } as never)
+      })
     }
     await settle()
 
@@ -264,14 +272,16 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
     expect(rows[0]).toMatchObject({ status: 'updated', lastActivityType: 'Update' })
     expect(siteOfRow(rows[0])).toBe(siteB)
     expect(await rowsOf(documentId)).not.toContainEqual(
-      expect.objectContaining({ site: expect.objectContaining({ documentId: defaultSite }) })
+      expect.objectContaining({
+        site: expect.objectContaining({ documentId: defaultSite }) as unknown,
+      })
     )
     expect(deliveriesOf('Create')).toHaveLength(1)
     expect(deliveriesOf('Update')).toHaveLength(1)
   })
 
   it('sends nothing for a version in a locale other than the default', async () => {
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es')))
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     // The Spanish version of a document that exists in the default locale.
@@ -290,7 +300,9 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
       locale: 'es',
       data: { title: `Artículo ${Date.now()}`, description: 'x', editorial: { state: 'draft' } },
     } as never)
-    const warnings = vi.spyOn(strapi.log, 'warn').mockImplementation((() => {}) as never)
+    const warnings: { mock: { calls: unknown[][] } } = vi
+      .spyOn(strapi.log, 'warn')
+      .mockImplementation((() => {}) as never)
     await transition(draft.documentId, 'in_review', 200, 'es')
     await transition(draft.documentId, 'published', 200, 'es')
     await settle()
@@ -305,12 +317,12 @@ describe('Fediverse federation (afterPublish and afterUnpublish of the core)', (
     const documentId = await articleInReview()
     const errors = vi.spyOn(strapi.log, 'error').mockImplementation((() => {}) as never)
     const query = strapi.db.query.bind(strapi.db)
-    vi.spyOn(strapi.db, 'query').mockImplementation(((uid: string) => {
+    vi.spyOn(strapi.db, 'query').mockImplementation((uid: string) => {
       if (uid === ROW_UID) throw new Error('the row store is down')
-      return query(uid as never)
-    }) as never)
+      return query(uid)
+    })
 
-    const res = await transition(documentId, 'published')
+    const res: TypedResponse<{ data: unknown }> = await transition(documentId, 'published')
     vi.restoreAllMocks()
 
     expect(res.body.data).toMatchObject({ documentId, from: 'in_review', to: 'published' })

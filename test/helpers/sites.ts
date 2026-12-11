@@ -1,9 +1,10 @@
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
 
 // The core is loaded as CommonJS, as Strapi loads it (see `fediverse-profile.ts`).
 const { SITE_UID } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 /** The attribute of `plugin::micelio.site` that holds the `fediverse-actor` section. */
 export const SECTION = 'section_fediverse_actor'

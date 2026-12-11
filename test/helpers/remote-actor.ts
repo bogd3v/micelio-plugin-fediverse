@@ -1,9 +1,10 @@
 import { createHash } from 'crypto'
 import http from 'http'
 import type { AddressInfo } from 'net'
-import { generateCryptoKeyPair, signRequest } from '@fedify/fedify'
+import { signRequest } from '@fedify/fedify'
 import { Person, CryptographicKey, Image } from '@fedify/fedify/vocab'
 import type { ActivityJson } from './api-types'
+import { generateKeyPair } from './key-pair'
 
 const ACTIVITY_JSON = 'application/activity+json'
 
@@ -75,7 +76,7 @@ async function createRemoteActor({
   rawIconUrl,
   inboxFailures,
 }: RemoteActorOptions = {}) {
-  const keyPair = await generateCryptoKeyPair()
+  const keyPair = await generateKeyPair()
   // Parsed JSON bodies, as remote servers would receive them.
   const inboxDeliveries: ActivityJson[] = []
   // The same deliveries as received, so a test can verify their HTTP signatures.
@@ -112,7 +113,7 @@ async function createRemoteActor({
 
     if (req.method === 'POST' && req.url === '/inbox') {
       const chunks: Buffer[] = []
-      req.on('data', (chunk) => chunks.push(chunk))
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
       req.on('end', () => {
         inboxAttempts += 1
         if (inboxFailures && inboxAttempts <= inboxFailures.times) {
@@ -127,7 +128,7 @@ async function createRemoteActor({
         }
         inboxRequests.push({ headers, body })
         try {
-          inboxDeliveries.push(JSON.parse(body))
+          inboxDeliveries.push(JSON.parse(body) as ActivityJson)
         } catch {
           // Malformed body: nothing to record, still ack the delivery below.
         }

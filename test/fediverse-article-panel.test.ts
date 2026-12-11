@@ -3,6 +3,14 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
+import {
+  adminRoles,
+  adminTokenOf,
+  adminUsers,
+  fediverseService,
+  i18nLocales,
+} from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -46,11 +54,12 @@ describe('Fediverse article panel (admin routes)', () => {
     locales: string[] = ['en', 'es']
   ): Promise<string> {
     adminCounter += 1
-    const role = await strapi
-      .service('admin::role')
-      .create({ name: `Panel role ${adminCounter}`, description: 'test' })
+    const role = await adminRoles().create({
+      name: `Panel role ${adminCounter}`,
+      description: 'test',
+    })
     if (actions.length > 0) {
-      await strapi.service('admin::role').assignPermissions(
+      await adminRoles().assignPermissions(
         role.id,
         actions.map((action) => ({
           action,
@@ -61,7 +70,7 @@ describe('Fediverse article panel (admin routes)', () => {
       )
     }
     const email = `panel-admin-${adminCounter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Panel',
@@ -77,7 +86,7 @@ describe('Fediverse article panel (admin routes)', () => {
       .post('/admin/login')
       .send({ email, password: PASSWORD })
       .expect(200)
-    return res.body.data.token ?? res.body.data.accessToken
+    return adminTokenOf(res)
   }
 
   async function createArticle({ publish }: { publish: boolean }) {
@@ -105,12 +114,12 @@ describe('Fediverse article panel (admin routes)', () => {
     await setupStrapi()
 
     // Creating the locale also gives the super admin its permissions on it.
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es')))
       await locales.create({ code: 'es', name: 'Spanish (es)' })
 
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = await adminRoles().getSuperAdmin()
+    await adminUsers().create({
       email: 'panel-super@example.test',
       password: PASSWORD,
       firstname: 'Panel',
@@ -134,10 +143,10 @@ describe('Fediverse article panel (admin routes)', () => {
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader' })
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterEach(async () => {
@@ -206,7 +215,7 @@ describe('Fediverse article panel (admin routes)', () => {
 
     it('counts likes, boosts and approved and pending fediverse replies', async () => {
       const documentId = await createArticle({ publish: true })
-      const interactions = strapi.plugin('fediverse').service('interactions')
+      const interactions = fediverseService('interactions')
       await interactions.recordInteraction(strapi, {
         type: 'like',
         actorId: 'https://remote.example.test/users/a',
@@ -295,7 +304,7 @@ describe('Fediverse article panel (admin routes)', () => {
 
     it('answers 403 to a role with no access whether the article exists or not', async () => {
       const documentId = await createArticle({ publish: true })
-      const get = (id: string) =>
+      const get = (id: string): PromiseLike<TypedResponse<{ code: string }>> =>
         request(server())
           .get(federationUrl(id))
           .set('Authorization', `Bearer ${noAccessToken}`)
@@ -312,9 +321,11 @@ describe('Fediverse article panel (admin routes)', () => {
         ['plugin::content-manager.explorer.read'],
         ['admin::is-creator']
       )
-      const creatorUser = await strapi.db
+      const creatorUser = (await strapi.db
         .query('admin::user')
-        .findOne({ where: { email: `panel-admin-${adminCounter}@example.test` } })
+        .findOne({ where: { email: `panel-admin-${adminCounter}@example.test` } })) as {
+        id: number
+      }
       await strapi.db
         .query(ARTICLE_UID)
         .updateMany({ where: { documentId }, data: { createdBy: creatorUser.id } })
@@ -388,7 +399,7 @@ describe('Fediverse article panel (admin routes)', () => {
     it('answers 409 with a problem detail for a draft and sends nothing', async () => {
       const documentId = await createArticle({ publish: false })
 
-      const res = await request(server())
+      const res: TypedResponse<{ title: unknown; detail: unknown }> = await request(server())
         .post(federateUrl(documentId))
         .set('Authorization', `Bearer ${superToken}`)
         .expect(409)
