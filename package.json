@@ -73,7 +73,7 @@
   "devDependencies": {
     "@micelio/eslint-config": "^0.3.0",
     "@micelio/prettier-config": "^0.1.0",
-    "@micelio/strapi-plugin-core": "0.6.0",
+    "@micelio/strapi-plugin-core": "0.6.2",
     "@micelio/tsconfig": "^0.2.0",
     "@strapi/design-system": "^2.2.4",
     "@strapi/icons": "^2.2.4",
