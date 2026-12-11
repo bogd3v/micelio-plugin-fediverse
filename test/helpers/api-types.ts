@@ -2,6 +2,10 @@
  * Shapes of the JSON the suites read from responses. Supertest types every
  * body as `any`; these name the fields a test relies on, nothing more.
  */
+import type { Response } from 'supertest'
+
+/** A supertest response whose JSON body the suite reads as `Body`. */
+export type TypedResponse<Body> = Omit<Response, 'body'> & { body: Body }
 
 /** A comment as strapi-plugin-comments returns it, with our fediverse fields. */
 export interface ApiComment {

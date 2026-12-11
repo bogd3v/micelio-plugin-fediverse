@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest'
 import type { MockInstance } from 'vitest'
-import { generateCryptoKeyPair, verifyRequest } from '@fedify/fedify'
+import { verifyRequest } from '@fedify/fedify'
 import type { webcrypto } from 'node:crypto'
 import { setFediverseUsername } from './helpers/fediverse-profile'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
@@ -8,6 +8,7 @@ import { createRemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { decryptText, encryptText, isEncryptedEnvelope } from '../server/src/utils/key-encryption'
 import { required } from './helpers/required'
+import { generateKeyPair } from './helpers/key-pair'
 
 const ACTIVITY_JSON = 'application/activity+json'
 /** Neutral actor handle and URI path, set before Strapi boots so WebFinger and the actor URL agree. */
@@ -54,7 +55,10 @@ async function actorKeyStoreKey(): Promise<string> {
 async function rawRow(): Promise<{ id: number; value: string } | null> {
   return strapi.db
     .query('strapi::core-store')
-    .findOne({ where: { key: `${CORE_STORE_KEY_PREFIX}${await actorKeyStoreKey()}` } })
+    .findOne({ where: { key: `${CORE_STORE_KEY_PREFIX}${await actorKeyStoreKey()}` } }) as Promise<{
+    id: number
+    value: string
+  } | null>
 }
 
 /** The fingerprint of the actor the plugin last sent in `Update(Person)` for the default site. */
@@ -175,7 +179,7 @@ describe('Fediverse actor key encrypted at rest', () => {
 
     actorUrl = `http://${serverHost()}/fediverse/user/${ACTOR_IDENTIFIER}`
     keysService = strapi.plugin('fediverse').service('keys')
-    encryptionKey = strapi.config.get('admin.secrets.encryptionKey') as string
+    encryptionKey = strapi.config.get<string>('admin.secrets.encryptionKey')
   })
 
   afterAll(async () => {
@@ -238,7 +242,7 @@ describe('Fediverse actor key encrypted at rest', () => {
   })
 
   it('encrypts a plain legacy entry without changing the actor identity', async () => {
-    const legacy = await generateCryptoKeyPair()
+    const legacy = await generateKeyPair()
     const publicJwk = await crypto.subtle.exportKey('jwk', legacy.publicKey)
     const privateJwk = await crypto.subtle.exportKey('jwk', legacy.privateKey)
     await writeEntries([
@@ -264,7 +268,7 @@ describe('Fediverse actor key encrypted at rest', () => {
   })
 
   it('encrypts a plain entry at first use as well, and only once', async () => {
-    const legacy = await generateCryptoKeyPair()
+    const legacy = await generateKeyPair()
     await writeEntries([
       {
         name: 'main-key',
@@ -326,11 +330,11 @@ describe('Fediverse actor key encrypted at rest', () => {
       await expectGenericFailure(inbox)
       expect(remote.inboxRequests).toHaveLength(0)
 
-      const decryptionLines = logError.mock.calls.filter(([message]) =>
+      const decryptionLines = logError.mock.calls.filter(([message]: unknown[]) =>
         String(message).includes(DECRYPTION_LINE)
       )
       expect(decryptionLines).toHaveLength(1)
-      for (const [message, ...rest] of logError.mock.calls) {
+      for (const [message, ...rest] of logError.mock.calls as unknown[][]) {
         expect(String(message)).not.toMatch(/"d":|privateJwk|\n\s+at /)
         expect(rest).toHaveLength(0)
       }
@@ -348,7 +352,9 @@ describe('Fediverse actor key encrypted at rest', () => {
     strapi.config.set('admin.secrets.encryptionKey', OTHER_KEY)
     const logError = vi.spyOn(strapi.log, 'error')
     const decryptionLines = (): number =>
-      logError.mock.calls.filter(([message]) => String(message).includes(DECRYPTION_LINE)).length
+      logError.mock.calls.filter(([message]: unknown[]) =>
+        String(message).includes(DECRYPTION_LINE)
+      ).length
     // Past the line logged by the previous test (shifted by one interval).
     let clock = shiftClock(2 * LOG_INTERVAL_MS + 2_000)
 

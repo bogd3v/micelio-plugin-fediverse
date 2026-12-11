@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import type { UID } from '@strapi/strapi'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
+import { adminActionIds, reloadUsersPermissions } from './helpers/strapi-services'
+import { getPublicRole } from './helpers/permissions'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -30,20 +31,19 @@ describe('Fediverse federation disabled (FEDIVERSE_ENABLED=false)', () => {
     expect(plugin.services).toEqual({})
     expect(plugin.contentTypes).toEqual({})
     // Not in the generated types, which describe the app with the plugin off.
-    expect(strapi.contentType('plugin::fediverse.follower' as UID.ContentType)).toBeUndefined()
-    expect(strapi.contentType('plugin::fediverse.interaction' as UID.ContentType)).toBeUndefined()
-    expect(
-      strapi.contentType('plugin::fediverse.federated-article' as UID.ContentType)
-    ).toBeUndefined()
+    expect(strapi.contentType('plugin::fediverse.follower')).toBeUndefined()
+    expect(strapi.contentType('plugin::fediverse.interaction')).toBeUndefined()
+    expect(strapi.contentType('plugin::fediverse.federated-article')).toBeUndefined()
   })
 
   it('registers no permission action, admin page, status check or export section', () => {
-    const actions = strapi.service('admin::permission').actionProvider.keys() as string[]
+    const actions = adminActionIds()
     expect(actions.filter((action) => action.startsWith('plugin::fediverse.'))).toEqual([])
-    const extensions = strapi.plugin('micelio').service('extensions') as Record<
-      'adminPages' | 'statusChecks' | 'exportSections',
-      () => { id: string }[]
-    >
+    const extensions = strapi
+      .plugin('micelio')
+      .service<Record<'adminPages' | 'statusChecks' | 'exportSections', () => { id: string }[]>>(
+        'extensions'
+      )
     expect(extensions.adminPages().map(({ id }) => id)).not.toContain('fediverse')
     expect(extensions.statusChecks().map(({ id }) => id)).not.toContain('fediverse')
     expect(extensions.exportSections().map(({ id }) => id)).not.toContain('fediverse')
@@ -94,13 +94,11 @@ describe('Fediverse federation disabled (FEDIVERSE_ENABLED=false)', () => {
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
     const relation = `${ARTICLE_UID}:${draft.documentId}`
 
-    const publicRole = await strapi
-      .query('plugin::users-permissions.role')
-      .findOne({ where: { type: 'public' } })
+    const publicRole = await getPublicRole()
     await strapi.query('plugin::users-permissions.permission').create({
       data: { action: 'plugin::comments.client.findAllFlat', role: publicRole.id },
     })
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadUsersPermissions()
 
     for (const [content, approvalStatus] of [
       ['visible comment', 'APPROVED'],
@@ -116,7 +114,9 @@ describe('Fediverse federation disabled (FEDIVERSE_ENABLED=false)', () => {
       .get(`/api/comments/${relation}/flat`)
       .expect(200)
 
-    const contents = (res.body.data as { content: string }[]).map((comment) => comment.content)
+    const contents = (res.body as { data: { content: string }[] }).data.map(
+      (comment) => comment.content
+    )
     expect(contents).toEqual(['visible comment'])
   })
 })

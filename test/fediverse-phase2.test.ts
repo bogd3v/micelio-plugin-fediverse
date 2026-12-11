@@ -6,6 +6,8 @@ import type { ActivityJson } from './helpers/api-types'
 import type { Modules } from '@strapi/strapi'
 import type followers from '../server/src/services/followers'
 import { waitUntil } from './helpers/wait-until'
+import { i18nLocales } from './helpers/strapi-services'
+import type { FollowerRecord } from '../server/src/types/followers'
 
 const ACTIVITY_JSON = 'application/activity+json'
 const ARTICLE_UID = 'api::article.article'
@@ -80,7 +82,9 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
 
   afterEach(async () => {
     await remote.close()
-    const rows = await strapi.db.query('plugin::fediverse.follower').findMany()
+    const rows = (await strapi.db.query('plugin::fediverse.follower').findMany()) as {
+      documentId: string
+    }[]
     for (const row of rows) {
       await strapi.db
         .query('plugin::fediverse.follower')
@@ -144,7 +148,7 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
             provider: 'local',
             alternativeText: `${name} alt`,
           },
-        })
+        }) as Promise<{ id: number }>
       }
 
       const seo = (metaImage: { id: number }) => ({
@@ -348,9 +352,9 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
     })
 
     it('logs delivery failures instead of dropping them silently', async () => {
-      const row = await strapi.db
+      const row = (await strapi.db
         .query('plugin::fediverse.follower')
-        .findOne({ where: { actorId: remote.actorUrl } })
+        .findOne({ where: { actorId: remote.actorUrl } })) as FollowerRecord
       await strapi.db.query('plugin::fediverse.follower').update({
         where: { documentId: row.documentId },
         data: { inbox: 'http://127.0.0.1:1/inbox' },
@@ -362,7 +366,9 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
         await publish(draft.documentId)
 
         await waitUntil(() =>
-          logError.mock.calls.some(([message]) => String(message).includes('[fediverse]'))
+          logError.mock.calls.some(([message]: unknown[]) =>
+            String(message).includes('[fediverse]')
+          )
         )
       } finally {
         logError.mockRestore()
@@ -371,16 +377,16 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
 
     it('logs how many followers a publish was delivered to, including none', async () => {
       const logInfo = vi.spyOn(strapi.log, 'info')
-      const messages = () => logInfo.mock.calls.map(([message]) => String(message))
+      const messages = () => logInfo.mock.calls.map(([message]: unknown[]) => String(message))
 
       try {
         const first = await createArticle()
         await publish(first.documentId)
         await waitUntil(() => messages().some((m) => m.includes('queued for 1 follower')))
 
-        const row = await strapi.db
+        const row = (await strapi.db
           .query('plugin::fediverse.follower')
-          .findOne({ where: { actorId: remote.actorUrl } })
+          .findOne({ where: { actorId: remote.actorUrl } })) as FollowerRecord
         await strapi.db.query('plugin::fediverse.follower').delete({
           where: { documentId: row.documentId },
         })
@@ -394,9 +400,9 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
     })
 
     it('does not deliver to blocked followers', async () => {
-      const row = await strapi.db
+      const row = (await strapi.db
         .query('plugin::fediverse.follower')
-        .findOne({ where: { actorId: remote.actorUrl } })
+        .findOne({ where: { actorId: remote.actorUrl } })) as FollowerRecord
       await strapi.db
         .query('plugin::fediverse.follower')
         .update({ where: { documentId: row.documentId }, data: { blocked: true } })
@@ -409,7 +415,7 @@ describe('Fediverse federation (Phase 2: article federation)', () => {
     })
 
     it('only federates the default locale', async () => {
-      const localesService = strapi.plugin('i18n').service('locales')
+      const localesService = i18nLocales()
       const existing = await localesService.findByCode('es')
       if (!existing) {
         await localesService.create({ code: 'es', name: 'Spanish (es)' })

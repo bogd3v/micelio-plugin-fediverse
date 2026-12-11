@@ -50,10 +50,10 @@ describe('Fediverse logging (Fedify LogTape records and refused inbox signatures
     // Only Date.now moves (signatures use new Date()), so no test sees a repeat window left by another.
     clockOffset += WINDOW_STEP_MS
     spies = (['warn', 'error', 'info'] as const).map((level) =>
-      vi.spyOn(strapi.log, level).mockImplementation(((message: unknown, meta?: unknown) => {
+      vi.spyOn(strapi.log, level).mockImplementation((message: unknown, meta?: unknown) => {
         calls.push({ level, message: String(message), meta })
         return strapi.log
-      }) as never)
+      })
     )
     spies.push(vi.spyOn(Date, 'now').mockImplementation(() => realNow() + clockOffset))
   })

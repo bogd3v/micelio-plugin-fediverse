@@ -3,9 +3,24 @@ import request from 'supertest'
 import { setFediverseUsername } from './helpers/fediverse-profile'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import type { TrackedLifecycleEvent } from '../server/src/types/lifecycle'
+import { fediverseService } from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 /** A WebFinger JRD link. */
 type JrdLink = { rel: string; type?: string; href: string }
+
+/** What the suite reads of a WebFinger answer. */
+type WebFingerBody = { subject: string; links: unknown }
+
+/** What the suite reads of the actor document. */
+type PersonBody = {
+  type: string
+  id: string
+  preferredUsername: string
+  inbox: string
+  assertionMethod?: unknown
+  publicKey?: unknown
+}
 
 const ACTIVITY_JSON = 'application/activity+json'
 
@@ -42,7 +57,7 @@ describe('Fediverse federation (Phase 0 spike)', () => {
   })
 
   it('GET /.well-known/webfinger resolves the blog handle to the actor', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: TypedResponse<WebFingerBody> = await request(strapi.server.httpServer)
       .get('/.well-known/webfinger')
       .query({ resource: `acct:bogdev@${host}` })
       .expect(200)
@@ -56,7 +71,7 @@ describe('Fediverse federation (Phase 0 spike)', () => {
   })
 
   it('GET /.well-known/webfinger still resolves the former handle to the same actor', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: TypedResponse<WebFingerBody> = await request(strapi.server.httpServer)
       .get('/.well-known/webfinger')
       .query({ resource: `acct:devbog@${host}` })
       .expect(200)
@@ -73,7 +88,7 @@ describe('Fediverse federation (Phase 0 spike)', () => {
   })
 
   it('GET /.well-known/webfinger leaves a resource that is no acct: handle to Fedify', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: TypedResponse<WebFingerBody> = await request(strapi.server.httpServer)
       .get('/.well-known/webfinger')
       .query({ resource: actorUrl })
       .expect(200)
@@ -85,7 +100,7 @@ describe('Fediverse federation (Phase 0 spike)', () => {
   })
 
   it('GET /fediverse/user/devbog serves an ActivityPub Person document', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: TypedResponse<PersonBody> = await request(strapi.server.httpServer)
       .get('/fediverse/user/devbog')
       .set('Accept', ACTIVITY_JSON)
       .expect(200)
@@ -150,7 +165,7 @@ describe('Fediverse federation (Phase 0 spike)', () => {
   })
 
   it('receives article publish/unpublish lifecycle events', async () => {
-    const lifecycle = strapi.plugin('fediverse').service('lifecycle')
+    const lifecycle = fediverseService('lifecycle')
     lifecycle.clear()
 
     // Strapi emits entry.* events asynchronously, after the document

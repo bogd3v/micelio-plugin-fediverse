@@ -137,7 +137,7 @@ describe('Fediverse inbox RFC 9421 Content-Digest coverage', () => {
           event: 'fediverse.inbox.signature-refused',
           outcome: 'failure',
           reason: 'content-digest-not-covered',
-        }),
+        }) as unknown,
       })
       expect(await followerRow()).toBeNull()
       expect(accepts()).toEqual([])

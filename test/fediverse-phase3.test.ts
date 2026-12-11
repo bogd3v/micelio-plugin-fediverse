@@ -3,11 +3,14 @@ import request from 'supertest'
 import { createRequire } from 'node:module'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
-import type { ApiComment } from './helpers/api-types'
+import type { ApiComment, TypedResponse } from './helpers/api-types'
 import { waitUntil } from './helpers/wait-until'
 import { htmlToPlainText, stripLeadingMentions } from '../server/src/services/replies'
 import { getFrontendArticleUrl, parseFrontendArticleUrl } from '../server/src/services/articles'
 import { required } from './helpers/required'
+import { fediverseService, i18nLocales, reloadUsersPermissions } from './helpers/strapi-services'
+import type { FollowerRecord } from '../server/src/types/followers'
+import { getPublicRole } from './helpers/permissions'
 
 // The middleware of the test app that hides pending comments, as a host mounts one.
 const { pruneHiddenComments } = createRequire(import.meta.url)(
@@ -106,21 +109,21 @@ describe('Fediverse federation (Phase 3: replies as moderated comments)', () => 
     inboxUrl = `http://${host}/fediverse/user/devbog/inbox`
 
     // Let anonymous visitors read comments, as the public frontend does.
-    const publicRole = await strapi
-      .query('plugin::users-permissions.role')
-      .findOne({ where: { type: 'public' } })
+    const publicRole = await getPublicRole()
     for (const action of ['findAllFlat', 'findAllInHierarchy']) {
       await strapi.query('plugin::users-permissions.permission').create({
         data: { action: `plugin::comments.client.${action}`, role: publicRole.id },
       })
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadUsersPermissions()
   })
 
   afterEach(async () => {
     await Promise.all(remotes.map((remote) => remote.close()))
     remotes = []
-    const rows = await strapi.db.query('plugin::fediverse.follower').findMany()
+    const rows = (await strapi.db.query('plugin::fediverse.follower').findMany()) as {
+      documentId: string
+    }[]
     for (const row of rows) {
       await strapi.db
         .query('plugin::fediverse.follower')
@@ -235,7 +238,7 @@ describe('Fediverse federation (Phase 3: replies as moderated comments)', () => 
     it('stores replies in the federated (default) locale, where the frontend asks for them', async () => {
       const article = await publishedArticle()
       const remote = await newRemote()
-      const defaultLocale = await strapi.plugin('i18n').service('locales').getDefaultLocale()
+      const defaultLocale = await i18nLocales().getDefaultLocale()
       const otherLocale = defaultLocale === 'es' ? 'en' : 'es'
 
       const parentNote = await reply(remote, {
@@ -254,7 +257,9 @@ describe('Fediverse federation (Phase 3: replies as moderated comments)', () => 
         .update({ documentId: parent.documentId, data: { approvalStatus: 'APPROVED' } })
       const relation = `${ARTICLE_UID}:${article.documentId}`
       const contentsIn = async (locale: string) => {
-        const res = await request(strapi.server.httpServer)
+        const res: TypedResponse<ApiComment[] | { data: ApiComment[] }> = await request(
+          strapi.server.httpServer
+        )
           .get(`/api/comments/${relation}/flat?locale=${locale}`)
           .expect(200)
         const items: ApiComment[] = Array.isArray(res.body) ? res.body : res.body.data
@@ -353,13 +358,13 @@ describe('Fediverse federation (Phase 3: replies as moderated comments)', () => 
     it('ignores replies from actors an admin has blocked', async () => {
       const article = await publishedArticle()
       const remote = await newRemote()
-      await strapi.plugin('fediverse').service('followers').recordFollower(strapi, {
+      await fediverseService('followers').recordFollower(strapi, {
         actorId: remote.actorUrl,
         inbox: remote.inboxUrl,
       })
-      const row = await strapi.db
+      const row = (await strapi.db
         .query('plugin::fediverse.follower')
-        .findOne({ where: { actorId: remote.actorUrl } })
+        .findOne({ where: { actorId: remote.actorUrl } })) as FollowerRecord
       await strapi.db
         .query('plugin::fediverse.follower')
         .update({ where: { documentId: row.documentId }, data: { blocked: true } })
@@ -474,7 +479,11 @@ describe('Fediverse federation (Phase 3: replies as moderated comments)', () => 
       const relation = `${ARTICLE_UID}:${article.documentId}`
 
       const contentsOf = async (path: string) => {
-        const res = await request(strapi.server.httpServer).get(path).expect(200)
+        const res: TypedResponse<ApiComment[] | { data: ApiComment[] }> = await request(
+          strapi.server.httpServer
+        )
+          .get(path)
+          .expect(200)
         const items: ApiComment[] = Array.isArray(res.body) ? res.body : res.body.data
         return items.map((item) => item.content)
       }

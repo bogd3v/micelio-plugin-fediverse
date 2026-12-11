@@ -3,6 +3,7 @@ import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { MAX_THREAD_DEPTH, THREAD_TIME_BUDGET_MS } from '../server/src/constants/replies'
+import { fediverseService } from './helpers/strapi-services'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -94,7 +95,7 @@ describe('Fediverse federation: reply threads deeper than one hop (#302)', () =>
     remote.getRequests.filter((path) => path.startsWith('/notes/'))
 
   async function block(remote: RemoteActor) {
-    await strapi.plugin('fediverse').service('followers').recordFollower(strapi, {
+    await fediverseService('followers').recordFollower(strapi, {
       actorId: remote.actorUrl,
       inbox: remote.inboxUrl,
     })

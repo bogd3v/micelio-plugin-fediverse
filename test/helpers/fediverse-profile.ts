@@ -1,10 +1,11 @@
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
 
 // The core is loaded as CommonJS, as Strapi loads it: its ESM build imports lodash's named exports,
 // which Node's ESM loader cannot resolve.
 const { SITE_UID } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 /** The default site's `documentId` (the row with `isDefault`, which the core creates at boot). */
 async function defaultSiteId(): Promise<string> {

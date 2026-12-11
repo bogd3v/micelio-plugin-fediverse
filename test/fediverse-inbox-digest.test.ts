@@ -127,7 +127,7 @@ describe('Fediverse inbox Digest algorithms', () => {
         event: 'fediverse.inbox.signature-refused',
         outcome: 'failure',
         reason: 'digest-algorithm',
-      }),
+      }) as unknown,
     })
     expect(await followerRow()).toBeNull()
     expect(accepts()).toEqual([])

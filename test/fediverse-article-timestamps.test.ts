@@ -66,7 +66,9 @@ describe('Fediverse federation (Article published and updated)', () => {
 
   afterEach(async () => {
     await remote.close()
-    for (const row of await strapi.db.query(FOLLOWER_UID).findMany()) {
+    for (const row of (await strapi.db.query(FOLLOWER_UID).findMany()) as {
+      documentId: string
+    }[]) {
       await strapi.db.query(FOLLOWER_UID).delete({ where: { documentId: row.documentId } })
     }
   })

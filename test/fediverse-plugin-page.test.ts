@@ -9,6 +9,9 @@ import { defaultSiteRelation } from './helpers/categories'
 import en from '../admin/src/translations/en.json'
 import es from '../admin/src/translations/es.json'
 import { required } from './helpers/required'
+import { adminRoles, adminTokenOf, adminUsers, fediverseService } from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
+import type { FollowerRecord } from '../server/src/types/followers'
 
 const ARTICLE_UID = 'api::article.article'
 const ROW_UID = 'plugin::fediverse.federated-article'
@@ -39,23 +42,26 @@ describe('Fediverse plugin page (admin routes)', () => {
   const api = (path: string) => `/fediverse-panel${path}`
   const as = (token: string) => ({ Authorization: `Bearer ${token}` })
   const rowOf = (articleDocumentId: string) =>
-    strapi.db.query(ROW_UID).findOne({ where: { articleDocumentId } })
+    strapi.db.query(ROW_UID).findOne({ where: { articleDocumentId } }) as Promise<{
+      status: string
+    } | null>
   const followerOf = (actorId: string) =>
-    strapi.db.query(FOLLOWER_UID).findOne({ where: { actorId } })
+    strapi.db.query(FOLLOWER_UID).findOne({ where: { actorId } }) as Promise<FollowerRecord>
 
   async function adminWith(actions: string[]): Promise<string> {
     adminCounter += 1
-    const role = await strapi
-      .service('admin::role')
-      .create({ name: `Page role ${adminCounter}`, description: 'test' })
+    const role = await adminRoles().create({
+      name: `Page role ${adminCounter}`,
+      description: 'test',
+    })
     if (actions.length > 0) {
-      await strapi.service('admin::role').assignPermissions(
+      await adminRoles().assignPermissions(
         role.id,
         actions.map((action) => ({ action, subject: null, properties: {}, conditions: [] }))
       )
     }
     const email = `page-admin-${adminCounter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Page',
@@ -71,12 +77,14 @@ describe('Fediverse plugin page (admin routes)', () => {
       .post('/admin/login')
       .send({ email, password: PASSWORD })
       .expect(200)
-    return res.body.data.token ?? res.body.data.accessToken
+    return adminTokenOf(res)
   }
 
   async function checks(): Promise<Record<string, Check>> {
     const res = await request(server()).get(api('/diagnostics')).set(as(superToken)).expect(200)
-    return Object.fromEntries((res.body.checks as Check[]).map((check) => [check.id, check]))
+    return Object.fromEntries(
+      (res.body as { checks: Check[] }).checks.map((check) => [check.id, check])
+    )
   }
 
   /** A server that answers every request with `status` and `body`, standing in for the CMS's public address. */
@@ -111,8 +119,8 @@ describe('Fediverse plugin page (admin routes)', () => {
     await setupStrapi()
     host = serverHost()
 
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = await adminRoles().getSuperAdmin()
+    await adminUsers().create({
       email: 'page-super@example.test',
       password: PASSWORD,
       firstname: 'Page',
@@ -192,7 +200,7 @@ describe('Fediverse plugin page (admin routes)', () => {
 
     it('fails the actor key with a wrong ENCRYPTION_KEY and names no key material', async () => {
       // The page only reads the key: make sure one exists, encrypted under the test key.
-      await strapi.plugin('fediverse').service('keys').getActorKeyPairs(strapi)
+      await fediverseService('keys').getActorKeyPairs(strapi)
       expect((await checks())['actor-key']).toMatchObject({ ok: true })
       const real = strapi.config.get('admin.secrets.encryptionKey')
       strapi.config.set('admin.secrets.encryptionKey', 'a-different-encryption-key-0000000')
@@ -228,10 +236,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     })
 
     it('reports the backend, the followers and the refused inbox deliveries of the last 24 hours', async () => {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       const before = Number(required((await checks())['inbox-refusals']).value)
       // An unsigned delivery is refused with a 401.
       await request(server())
@@ -288,14 +296,17 @@ describe('Fediverse plugin page (admin routes)', () => {
       })
 
     it('lists the followers with what their row stores, and no more', async () => {
-      await strapi.plugin('fediverse').service('followers').recordFollower(strapi, {
+      await fediverseService('followers').recordFollower(strapi, {
         actorId: remote.actorUrl,
         inbox: remote.inboxUrl,
         handle: '@reader@remote.example.test',
         name: 'Reader',
       })
 
-      const res = await request(server()).get(api('/followers')).set(as(superToken)).expect(200)
+      const res: TypedResponse<{ followers: [Record<string, unknown>] }> = await request(server())
+        .get(api('/followers'))
+        .set(as(superToken))
+        .expect(200)
 
       expect(res.body.followers).toHaveLength(1)
       expect(Object.keys(res.body.followers[0]).sort()).toEqual(
@@ -312,10 +323,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     it('blocks a follower so that its Follow gets no answer, and unblocks it', async () => {
       const sentinel = await createRemoteActor({ preferredUsername: 'sentinel' })
       try {
-        const row = await strapi
-          .plugin('fediverse')
-          .service('followers')
-          .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+        const row = await fediverseService('followers').recordFollower(strapi, {
+          actorId: remote.actorUrl,
+          inbox: remote.inboxUrl,
+        })
 
         const blocked = await request(server())
           .post(api(`/followers/${row.documentId}/block`))
@@ -334,17 +345,17 @@ describe('Fediverse plugin page (admin routes)', () => {
           .set(as(managerToken))
           .expect(200)
         expect((await followerOf(remote.actorUrl)).blocked).toBe(false)
-        expect(await strapi.plugin('fediverse').service('followers').countFollowers(strapi)).toBe(2)
+        expect(await fediverseService('followers').countFollowers(strapi)).toBe(2)
       } finally {
         await sentinel.close()
       }
     })
 
     it('unblocks every row of an actor that has a duplicate, so it is not left blocked', async () => {
-      const first = await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      const first = await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       await strapi.db.query(FOLLOWER_UID).create({
         data: {
           actorId: remote.actorUrl,
@@ -396,7 +407,7 @@ describe('Fediverse plugin page (admin routes)', () => {
 
       const res = await request(server()).get(api('/failures')).set(as(superToken)).expect(200)
 
-      const row = (res.body.failures as Array<Record<string, unknown>>).find(
+      const row = (res.body as { failures: Array<Record<string, unknown>> }).failures.find(
         (failure) => failure.articleDocumentId === documentId
       )
       expect(row).toMatchObject({
@@ -408,10 +419,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     })
 
     it('retries a failed article: the activity is queued again, the inbox gets it, and it is no longer failed', async () => {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       const documentId = await failedRow(`Retried article ${Date.now()}`)
       remote.inboxDeliveries.length = 0
 
@@ -428,10 +439,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     })
 
     it('sends a failed Update again as an Update', async () => {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       const documentId = await failedRow(`Updated article ${Date.now()}`, 'Update')
       remote.inboxDeliveries.length = 0
 
@@ -445,10 +456,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     })
 
     it('sends a failed Delete again as a Delete', async () => {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       const documentId = await publishedArticle(`Retracted article ${Date.now()}`)
       await strapi.documents(ARTICLE_UID).unpublish({ documentId })
       // The Delete of the unpublish arrives first; only then is the inbox cleared.
@@ -471,10 +482,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     })
 
     it('sends a failed Delete as a Create when the article was published again', async () => {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       const documentId = await failedRow(`Republished article ${Date.now()}`, 'Delete')
       remote.inboxDeliveries.length = 0
 
@@ -520,10 +531,10 @@ describe('Fediverse plugin page (admin routes)', () => {
     })
 
     it('lets a role with read only read, and refuses block, unblock and retry', async () => {
-      const row = await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+      const row = await fediverseService('followers').recordFollower(strapi, {
+        actorId: remote.actorUrl,
+        inbox: remote.inboxUrl,
+      })
       for (const path of ['/diagnostics', '/followers', '/failures']) {
         await request(server()).get(api(path)).set(as(readerToken)).expect(200)
       }

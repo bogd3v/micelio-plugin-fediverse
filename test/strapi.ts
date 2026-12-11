@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -5,11 +6,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import type { Core } from '@strapi/strapi'
+import type * as StrapiModule from '@strapi/strapi'
 
 // Strapi is loaded as CommonJS, as a host loads it: its ESM build imports lodash's named exports,
 // which Node's ESM loader cannot resolve.
 const require = createRequire(import.meta.url)
-const { createStrapi } = require('@strapi/strapi') as typeof import('@strapi/strapi')
+const { createStrapi } = require('@strapi/strapi') as typeof StrapiModule
 
 /** The clean Strapi the suites boot (`test/app/`), with only this plugin installed. */
 const APP_DIR = fileURLToPath(new URL('app', import.meta.url))
@@ -193,7 +195,9 @@ async function cleanupStrapi({ keepDatabase = false }: { keepDatabase?: boolean 
     return
   }
 
-  await instance.server.httpServer.close()
+  // Stops accepting now. `close` is emitted once no connection is left, which `destroy()` sees to.
+  const closed = once(instance.server.httpServer, 'close')
+  instance.server.httpServer.close()
 
   const dbConnection = instance.db?.connection
   await waitForPoolIdle(dbConnection)
@@ -202,6 +206,7 @@ async function cleanupStrapi({ keepDatabase = false }: { keepDatabase?: boolean 
   }
 
   await instance.destroy()
+  await closed
   instance = undefined
 
   if (!keepDatabase && !TEST_DATABASE_URL && fs.existsSync(TEST_DB_PATH)) {

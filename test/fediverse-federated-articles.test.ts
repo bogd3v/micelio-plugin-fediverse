@@ -85,7 +85,9 @@ describe('Fediverse federation (federated article state)', () => {
 
   afterEach(async () => {
     await remote.close()
-    for (const row of await strapi.db.query(FOLLOWER_UID).findMany()) {
+    for (const row of (await strapi.db.query(FOLLOWER_UID).findMany()) as {
+      documentId: string
+    }[]) {
       await strapi.db.query(FOLLOWER_UID).delete({ where: { documentId: row.documentId } })
     }
   })
@@ -135,9 +137,9 @@ describe('Fediverse federation (federated article state)', () => {
     })
 
     it('marks the row failed with a sanitized reason when delivery is abandoned', async () => {
-      const row = await strapi.db
+      const row = (await strapi.db
         .query(FOLLOWER_UID)
-        .findOne({ where: { actorId: remote.actorUrl } })
+        .findOne({ where: { actorId: remote.actorUrl } })) as { documentId: string }
       await strapi.db.query(FOLLOWER_UID).update({
         where: { documentId: row.documentId },
         data: { inbox: 'http://127.0.0.1:1/inbox?token=secret' },

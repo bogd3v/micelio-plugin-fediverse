@@ -3,10 +3,19 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
+import { fediverseService } from './helpers/strapi-services'
+import type { FollowerRecord } from '../server/src/types/followers'
 
 const ARTICLE_UID = 'api::article.article'
 const INTERACTION_UID = 'plugin::fediverse.interaction'
 const AS_CONTEXT = 'https://www.w3.org/ns/activitystreams'
+
+/** The columns of a stored interaction the suite reads. */
+interface InteractionRow {
+  type: string
+  actorId: string
+  handle: string
+}
 
 describe('Fediverse federation (Phase 4: likes and boosts)', () => {
   let host: string
@@ -51,11 +60,13 @@ describe('Fediverse federation (Phase 4: likes and boosts)', () => {
     const res = await request(strapi.server.httpServer).get(
       `/api/fediverse/articles/${documentId}/stats`
     )
-    return { status: res.status, body: res.body }
+    return { status: res.status, body: res.body as Record<string, number> }
   }
 
   const interactionsOf = (articleDocumentId: string) =>
-    strapi.db.query(INTERACTION_UID).findMany({ where: { articleDocumentId } })
+    strapi.db.query(INTERACTION_UID).findMany({ where: { articleDocumentId } }) as Promise<
+      [InteractionRow, ...InteractionRow[]]
+    >
 
   async function expectCounts(documentId: string, expected: { likes: number; boosts: number }) {
     await waitUntil(async () => {
@@ -79,7 +90,7 @@ describe('Fediverse federation (Phase 4: likes and boosts)', () => {
     await Promise.all(remotes.map((remote) => remote.close()))
     remotes = []
     for (const uid of ['plugin::fediverse.follower', INTERACTION_UID]) {
-      const rows = await strapi.db.query(uid).findMany()
+      const rows = (await strapi.db.query(uid).findMany()) as { documentId: string }[]
       for (const row of rows) {
         await strapi.db.query(uid).delete({ where: { documentId: row.documentId } })
       }
@@ -145,11 +156,11 @@ describe('Fediverse federation (Phase 4: likes and boosts)', () => {
     it('stays consistent when the same interaction is recorded concurrently', async () => {
       const article = await publishedArticle()
       const input = {
-        type: 'like',
+        type: 'like' as const,
         actorId: 'https://race.example/users/racer',
         articleDocumentId: article.documentId,
       }
-      const service = strapi.plugin('fediverse').service('interactions')
+      const service = fediverseService('interactions')
 
       const results = await Promise.all(
         Array.from({ length: 5 }, () => service.recordInteraction(strapi, input))
@@ -188,15 +199,15 @@ describe('Fediverse federation (Phase 4: likes and boosts)', () => {
     it('ignores interactions from blocked actors, including ones made before the block', async () => {
       const article = await publishedArticle()
       const remote = await newRemote()
-      const followers = strapi.plugin('fediverse').service('followers')
+      const followers = fediverseService('followers')
 
       await send(remote, activity(remote, 'Like', articleUri(article.documentId)))
       await expectCounts(article.documentId, { likes: 1, boosts: 0 })
 
       await followers.recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
-      const row = await strapi.db
+      const row = (await strapi.db
         .query('plugin::fediverse.follower')
-        .findOne({ where: { actorId: remote.actorUrl } })
+        .findOne({ where: { actorId: remote.actorUrl } })) as FollowerRecord
       await strapi.db
         .query('plugin::fediverse.follower')
         .update({ where: { documentId: row.documentId }, data: { blocked: true } })
@@ -236,7 +247,7 @@ describe('Fediverse federation (Phase 4: likes and boosts)', () => {
       // Same origin as the attacker: Fedify trusts objects embedded from the
       // sender's own origin, so only our actor check stands in the way.
       const victimId = `${new URL(attacker.actorUrl).origin}/users/victim`
-      await strapi.plugin('fediverse').service('interactions').recordInteraction(strapi, {
+      await fediverseService('interactions').recordInteraction(strapi, {
         type: 'like',
         actorId: victimId,
         articleDocumentId: article.documentId,

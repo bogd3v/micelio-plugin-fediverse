@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
 import { setFediverseUsername } from './helpers/fediverse-profile'
 import {
   createSite,
@@ -10,15 +11,19 @@ import {
   jsonOf,
 } from './helpers/sites'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
+import type cutOver from '../server/src/services/cut-over'
 
 const { SITE_UID } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 describe('The 0.7 boot step pins the handle host 0.6 served', () => {
   // The plugin as Strapi loaded it (the built bundle reads the variables after the test set them).
   const runCutOver = (instance: typeof strapi) =>
-    instance.plugin('fediverse').service('cut-over').runCutOver(instance) as Promise<void>
+    instance
+      .plugin('fediverse')
+      .service<ReturnType<typeof cutOver>>('cut-over')
+      .runCutOver(instance)
   const saved = { ...process.env }
   const store = () => strapi.store(CUT_OVER_STORE)
   const marker = () => store().get({ key: CUT_OVER_KEY })

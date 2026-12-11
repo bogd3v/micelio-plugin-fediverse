@@ -6,6 +6,13 @@ import { getPublicRole } from './helpers/permissions'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { waitUntil } from './helpers/wait-until'
 import { required } from './helpers/required'
+import {
+  adminRoles,
+  adminUsers,
+  fediverseService,
+  reloadUsersPermissions,
+} from './helpers/strapi-services'
+import type { TypedResponse } from './helpers/api-types'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -16,6 +23,28 @@ const PUBLIC = 'https://www.w3.org/ns/activitystreams#Public'
 const PASSWORD = 'Moderator-1'
 
 type Json = Record<string, unknown>
+
+/** The columns of a stored comment the suite reads. */
+interface CommentRow {
+  id: number
+  documentId: string
+  fediverseNoteUri?: string | null
+  threadOf?: { id: number } | null
+}
+
+interface CommentsAdmin {
+  postComment(reply: { id: number; author: object; content: string }): Promise<CommentRow>
+  updateComment(change: { id: number; content: string }): Promise<unknown>
+}
+
+interface CommentsClient {
+  create(comment: {
+    relation: string
+    content: string
+    threadOf: number | string
+    author: object
+  }): Promise<CommentRow>
+}
 
 /** A JSON-LD property that may be one value or a list, as a list. */
 const asList = (value: unknown): unknown[] =>
@@ -30,7 +59,7 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
   let plainAdminId: number
   let counter = 0
 
-  const admin = () => strapi.plugin('comments').service('admin')
+  const admin = () => strapi.plugin('comments').service<CommentsAdmin>('admin')
   const comments = () => strapi.db.query(COMMENT_UID)
   const deliveriesOf = (type: string) => remote.inboxDeliveries.filter((a) => a.type === type)
   const noteUrl = (documentId: string) => `http://${host}/fediverse/notes/${documentId}`
@@ -38,11 +67,11 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
     request(strapi.server.httpServer)
       .get(`/fediverse/notes/${documentId}`)
       .set('Accept', ACTIVITY_JSON)
-  const row = (id: number | string) => comments().findOne({ where: { id } })
+  const row = (id: number | string) => comments().findOne({ where: { id } }) as Promise<CommentRow>
   const noteUriOf = async (id: number | string) => (await row(id)).fediverseNoteUri ?? null
 
   async function adminUser(email: string, roleId: number): Promise<number> {
-    const user = await strapi.service('admin::user').create({
+    const user = await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Mod',
@@ -106,14 +135,15 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
         data: { action: `plugin::comments.client.${action}`, role: publicRole.id },
       })
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadUsersPermissions()
 
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
+    const superAdmin = await adminRoles().getSuperAdmin()
     moderatorId = await adminUser('moderator@example.test', superAdmin.id)
     // The comments plugin checks no permission when an admin posts: this account has none.
-    const noPermission = await strapi
-      .service('admin::role')
-      .create({ name: 'No comment rights', description: 'test' })
+    const noPermission = await adminRoles().create({
+      name: 'No comment rights',
+      description: 'test',
+    })
     plainAdminId = await adminUser('plain-admin@example.test', noPermission.id)
 
     const draft = await strapi
@@ -125,10 +155,10 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader' })
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
     remote.inboxDeliveries.length = 0
   })
 
@@ -201,10 +231,10 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       })
       const other = await createRemoteActor({ preferredUsername: 'bystander' })
       try {
-        await strapi
-          .plugin('fediverse')
-          .service('followers')
-          .recordFollower(strapi, { actorId: other.actorUrl, inbox: other.inboxUrl })
+        await fediverseService('followers').recordFollower(strapi, {
+          actorId: other.actorUrl,
+          inbox: other.inboxUrl,
+        })
         const parent = await remoteComment()
 
         await moderatorReplies(parent.id)
@@ -232,7 +262,9 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
 
       // The frontend marks a comment as remote by its `fediverseUri` or its handle: the site's own
       // reply has neither, and its note id is not in the public response at all.
-      const listed = await request(strapi.server.httpServer)
+      const listed: TypedResponse<Json[] | { data: Json[] }> = await request(
+        strapi.server.httpServer
+      )
         .get(`/api/comments/${ARTICLE_UID}:${articleDocumentId}/flat`)
         .expect(200)
       const items: Array<Json> = Array.isArray(listed.body) ? listed.body : listed.body.data
@@ -262,11 +294,12 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       })
       expect(res.ok).toBe(true)
 
-      const nested = await waitUntil(() =>
-        comments().findOne({
-          where: { fediverseUri: `${remote.actorUrl}/statuses/answer-1` },
-          populate: { threadOf: true },
-        })
+      const nested = await waitUntil(
+        () =>
+          comments().findOne({
+            where: { fediverseUri: `${remote.actorUrl}/statuses/answer-1` },
+            populate: { threadOf: true },
+          }) as Promise<CommentRow | null>
       )
       expect(nested.threadOf?.id).toBe(reply.id)
     })
@@ -288,7 +321,7 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       const toLocal = await moderatorReplies(local.id, 'To a local comment')
       const byReader = await strapi
         .plugin('comments')
-        .service('client')
+        .service<CommentsClient>('client')
         .create({
           relation: `${ARTICLE_UID}:${articleDocumentId}`,
           content: 'A reader replies',
@@ -363,7 +396,9 @@ describe('Fediverse moderator replies (comment → Note in the remote thread)', 
       const update = await waitUntil(() => deliveriesOf('Update')[0])
       expect(update.object).toMatchObject({ id: noteUrl(reply.documentId) })
       expect(String((update.object as Json).content)).toContain('Second wording')
-      const served = await getNote(reply.documentId).expect(200)
+      const served: TypedResponse<{ content: unknown }> = await getNote(reply.documentId).expect(
+        200
+      )
       expect(String(served.body.content)).toContain('Second wording')
     })
 

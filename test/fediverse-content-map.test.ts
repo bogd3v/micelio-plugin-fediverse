@@ -6,6 +6,14 @@ import { writeFediverseProfile } from './helpers/fediverse-profile'
 import type { ActivityJson } from './helpers/api-types'
 import { waitUntil } from './helpers/wait-until'
 import { required } from './helpers/required'
+import {
+  adminRoles,
+  adminTokenOf,
+  adminUsers,
+  coreHooks,
+  fediverseService,
+  i18nLocales,
+} from './helpers/strapi-services'
 
 const ARTICLE_UID = 'api::article.article'
 const SITE_UID = 'plugin::micelio.site'
@@ -23,7 +31,7 @@ const slugify = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-
 const settle = (ms = SETTLE_MS) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 async function ensureLocale(code: string, name: string) {
-  const locales = strapi.plugin('i18n').service('locales')
+  const locales = i18nLocales()
   if (!(await locales.findByCode(code))) await locales.create({ code, name })
 }
 
@@ -79,8 +87,8 @@ describe('Fediverse localized articles (contentMap, event hub)', () => {
 
   let adminToken: string
   bootWith(false, async () => {
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = await adminRoles().getSuperAdmin()
+    await adminUsers().create({
       email: 'map-super@example.test',
       password: 'Content-map-1',
       firstname: 'Map',
@@ -92,15 +100,15 @@ describe('Fediverse localized articles (contentMap, event hub)', () => {
       .post('/admin/login')
       .send({ email: 'map-super@example.test', password: 'Content-map-1' })
       .expect(200)
-    adminToken = res.body.data.token ?? res.body.data.accessToken
+    adminToken = adminTokenOf(res)
   })
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader-map' })
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterEach(async () => {
@@ -390,10 +398,10 @@ describe("Fediverse localized articles (contentMap, the core's hooks)", () => {
 
   beforeEach(async () => {
     remote = await createRemoteActor({ preferredUsername: 'reader-map-hooks' })
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterEach(async () => {
@@ -410,16 +418,13 @@ describe("Fediverse localized articles (contentMap, the core's hooks)", () => {
     await strapi.db.query(ROW_UID).deleteMany({ where: { articleDocumentId: article.documentId } })
     const before = remote.inboxDeliveries.length
 
-    await strapi
-      .plugin('micelio')
-      .service('hooks')
-      .runAfter('afterUnpublish', {
-        site: defaultSite,
-        type: ARTICLE_UID,
-        documentId: article.documentId,
-        locale: 'es',
-        actor: { kind: 'system' },
-      })
+    await coreHooks().runAfter('afterUnpublish', {
+      site: defaultSite,
+      type: ARTICLE_UID,
+      documentId: article.documentId,
+      locale: 'es',
+      actor: { kind: 'system' },
+    })
     await settle()
 
     expect(remote.inboxDeliveries).toHaveLength(before)
@@ -430,7 +435,7 @@ describe("Fediverse localized articles (contentMap, the core's hooks)", () => {
 
   it('an editorial article federates the same map through afterPublish and afterUnpublish', async () => {
     const article = await bilingualDraft(defaultSite)
-    const hooks = strapi.plugin('micelio').service('hooks')
+    const hooks = coreHooks()
     const run = (name: 'afterPublish' | 'afterUnpublish', locale: string) =>
       hooks.runAfter(name, {
         site: defaultSite,

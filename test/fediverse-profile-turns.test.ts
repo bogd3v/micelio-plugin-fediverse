@@ -1,14 +1,16 @@
 import { createRequire } from 'node:module'
+import type * as MicelioCore from '@micelio/strapi-plugin-core/strapi-server'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { createRemoteActor, type RemoteActor } from './helpers/remote-actor'
 import { writeFediverseProfile } from './helpers/fediverse-profile'
 import { waitUntil } from './helpers/wait-until'
+import { fediverseService } from './helpers/strapi-services'
 
 // The core is loaded as CommonJS, as Strapi loads it (see `helpers/fediverse-profile.ts`).
 const { SITE_UID } = createRequire(import.meta.url)(
   '@micelio/strapi-plugin-core/strapi-server'
-) as typeof import('@micelio/strapi-plugin-core/strapi-server')
+) as typeof MicelioCore
 
 describe('Update(Person) of a site, one turn at a time', () => {
   let remote: RemoteActor
@@ -27,10 +29,10 @@ describe('Update(Person) of a site, one turn at a time', () => {
     process.env.FEDIVERSE_ACTOR_IDENTIFIER = 'devbog'
     remote = await createRemoteActor({ preferredUsername: 'turns-reader' })
     await setupStrapi()
-    await strapi
-      .plugin('fediverse')
-      .service('followers')
-      .recordFollower(strapi, { actorId: remote.actorUrl, inbox: remote.inboxUrl })
+    await fediverseService('followers').recordFollower(strapi, {
+      actorId: remote.actorUrl,
+      inbox: remote.inboxUrl,
+    })
   })
 
   afterAll(async () => {
@@ -61,12 +63,14 @@ describe('Update(Person) of a site, one turn at a time', () => {
     // find that out and each send, unless they take turns.
     await store.set({ key, value: 'stale' })
     // The `global` single type gives every actor its fallbacks: saving it emits one event per save.
-    for (let save = 0; save < 3; save += 1) {
+    // Not awaited here: one after another, they would not start together.
+    const saves = Array.from({ length: 3 }, () =>
       strapi.eventHub.emit('entry.update', { uid: 'api::global.global', entry: {} })
-    }
+    )
     // A save after them waits behind them in the turn, so its `Update(Person)` arrives after the
     // three handlers have finished: what was delivered before it is what they sent.
     await writeFediverseProfile({ displayName: 'Next name' })
+    await Promise.all(saves)
     await waitUntil(() => named('Next name'))
 
     const sent = profileUpdates()

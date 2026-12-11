@@ -61,10 +61,10 @@ describe('Fediverse federation (delivery queue)', () => {
   async function captureLog(run: (lines: string[]) => Promise<void>): Promise<string[]> {
     const lines: string[] = []
     const spies = (['info', 'warn', 'error'] as const).map((level) =>
-      vi.spyOn(strapi.log, level).mockImplementation(((message: unknown) => {
+      vi.spyOn(strapi.log, level).mockImplementation((message: unknown) => {
         lines.push(String(message))
         return strapi.log
-      }) as never)
+      })
     )
     try {
       await run(lines)

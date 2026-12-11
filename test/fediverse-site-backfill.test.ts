@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
-import { generateCryptoKeyPair } from '@fedify/fedify'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { encryptText } from '../server/src/utils/key-encryption'
+import { generateKeyPair } from './helpers/key-pair'
 
 const SITE_UID = 'plugin::micelio.site'
 const FOLLOWER_UID = 'plugin::fediverse.follower'
@@ -30,7 +30,10 @@ interface KeysService {
 
 const keys = (): KeysService => strapi.plugin('fediverse').service('keys')
 const adoptDefaultSite = (): Promise<Report> =>
-  strapi.plugin('fediverse').service('default-site').adoptDefaultSite(strapi)
+  strapi
+    .plugin('fediverse')
+    .service<{ adoptDefaultSite(strapi: object): Promise<Report> }>('default-site')
+    .adoptDefaultSite(strapi)
 
 async function defaultSite(): Promise<{ id: number; documentId: string }> {
   return (await strapi.db
@@ -61,8 +64,8 @@ async function countsPerType(): Promise<Record<keyof typeof TYPES, number>> {
 
 /** A stored key entry as the plugin writes it: public JWK plain, private JWK encrypted. */
 async function storedKey(): Promise<unknown[]> {
-  const pair = await generateCryptoKeyPair('RSASSA-PKCS1-v1_5')
-  const encryptionKey = strapi.config.get('admin.secrets.encryptionKey') as string
+  const pair = await generateKeyPair('RSASSA-PKCS1-v1_5')
+  const encryptionKey = strapi.config.get<string>('admin.secrets.encryptionKey')
   const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey)
   return [
     {
@@ -232,7 +235,7 @@ describe('The default site adopts what the plugin stored before the sites', () =
     await reboot()
 
     const site = (await defaultSite()).documentId
-    const row = await strapi.db.query(FEDERATED_ARTICLE_UID).findOne({
+    const row: unknown = await strapi.db.query(FEDERATED_ARTICLE_UID).findOne({
       where: { articleDocumentId: 'legacy-article-one', site: { documentId: site } },
     })
     expect(row).toMatchObject({ status: 'created' })
