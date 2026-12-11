@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { migrateFederatedArticles } from './federated-articles'
 import { ensureIdentifiers } from './cut-over'
@@ -16,6 +17,9 @@ const SITE_SCOPED = [
 const STORE = { type: 'plugin', name: 'fediverse' } as const
 /** The key of the one actor key entry written before the sites. */
 const LEGACY_KEYS = 'keyPairs'
+const rowIdsSchema = z.array(z.object({ id: z.number() }))
+const defaultSiteSchema = z.object({ id: z.number(), documentId: z.string() }).nullish()
+const defaultSiteRefSchema = z.object({ documentId: z.string() }).nullish()
 /** What `adoptDefaultSite` changed; all zero on a database already in the new shape. */
 export interface DefaultSiteReport {
   followers: number
@@ -34,10 +38,11 @@ const NOTHING: DefaultSiteReport = {
 
 /** Gives every row of a type that has no site the site `id`; how many rows it changed. */
 async function linkRows(strapi: Core.Strapi, uid: string, siteId: number): Promise<number> {
-  const rows = (await strapi.db.query(uid).findMany({
+  const found = await strapi.db.query(uid).findMany({
     where: { [SITE_ATTRIBUTE]: null },
     select: ['id'],
-  })) as { id: number }[]
+  })
+  const rows = rowIdsSchema.parse(found)
   for (const row of rows) {
     await strapi.db.query(uid).update({ where: { id: row.id }, data: { [SITE_ATTRIBUTE]: siteId } })
   }
@@ -70,11 +75,12 @@ async function copyActorKey(strapi: Core.Strapi, siteDocumentId: string): Promis
  * @returns How many rows and keys it changed.
  */
 export async function adoptDefaultSite(strapi: Core.Strapi): Promise<DefaultSiteReport> {
-  const site = (await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { isDefault: true },
     select: ['id', 'documentId'],
     orderBy: { id: 'asc' },
-  })) as { id: number; documentId: string } | null
+  })
+  const site = defaultSiteSchema.parse(found)
   if (!site) return NOTHING
 
   const [followers, interactions, federatedArticles] = [
@@ -100,10 +106,11 @@ export async function adoptDefaultSite(strapi: Core.Strapi): Promise<DefaultSite
  * Does nothing while there is no default site.
  */
 export async function migrateStoredArticles(strapi: Core.Strapi): Promise<void> {
-  const site = (await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { isDefault: true },
     select: ['documentId'],
-  })) as { documentId: string } | null
+  })
+  const site = defaultSiteRefSchema.parse(found)
   if (site) await migrateFederatedArticles(strapi, site.documentId)
 }
 

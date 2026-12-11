@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
+import { isRecord } from './shape'
+
 /**
  * A secret (the actor's private JWK, as JSON) encrypted with AES-256-GCM, as
  * stored in the plugin store.
@@ -38,14 +40,13 @@ export class ActorKeyDecryptionError extends Error {
 
 /** Tells an encrypted envelope from anything else, such as a plain JWK. */
 export function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope {
-  if (value === null || value === undefined || typeof value !== 'object') return false
-  const record = value as Record<string, unknown>
   return (
-    record.v === 1 &&
-    record.alg === 'aes-256-gcm' &&
-    typeof record.iv === 'string' &&
-    typeof record.tag === 'string' &&
-    typeof record.data === 'string'
+    isRecord(value) &&
+    value.v === 1 &&
+    value.alg === 'aes-256-gcm' &&
+    typeof value.iv === 'string' &&
+    typeof value.tag === 'string' &&
+    typeof value.data === 'string'
   )
 }
 

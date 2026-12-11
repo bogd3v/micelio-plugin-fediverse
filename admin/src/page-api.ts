@@ -1,5 +1,6 @@
 import { useFetchClient } from '@strapi/strapi/admin'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { z } from 'zod'
 
 import { interpretPostResponse, interpretResponse } from './state'
 
@@ -23,8 +24,16 @@ export class ActionRefused extends Error {
   }
 }
 
-/** Loads a section of the page, and loads it again on `reload()`. */
-export function useResource<T>(path: string): { resource: Resource<T>; reload: () => void } {
+/**
+ * Loads a section of the page, and loads it again on `reload()`.
+ *
+ * @param schema - The shape of the answer, the same value on every render: an answer without it is
+ * an error.
+ */
+export function useResource<T>(
+  path: string,
+  schema: z.ZodType<T>
+): { resource: Resource<T>; reload: () => void } {
   // The client is rebuilt on every render; the effect must not depend on it.
   const client = useFetchClient()
   const clientRef = useRef(client)
@@ -37,7 +46,7 @@ export function useResource<T>(path: string): { resource: Resource<T>; reload: (
     void (async () => {
       try {
         const response = await clientRef.current.get<string>(`${ROUTE_PREFIX}${path}`, AS_TEXT)
-        const result = interpretResponse<T>(response.status ?? 0, response.data)
+        const result = interpretResponse(response.status ?? 0, response.data, schema)
         if (current)
           setResource(result.ok ? { kind: 'ready', data: result.data } : { kind: 'error' })
       } catch {
@@ -48,7 +57,7 @@ export function useResource<T>(path: string): { resource: Resource<T>; reload: (
     return () => {
       current = false
     }
-  }, [path, count])
+  }, [path, schema, count])
 
   const reload = useCallback(() => {
     setResource({ kind: 'loading' })
@@ -57,12 +66,15 @@ export function useResource<T>(path: string): { resource: Resource<T>; reload: (
   return { resource, reload }
 }
 
-/** Sends a `POST` to a route of the plugin; resolves the answer or throws `ActionRefused`. */
-export function usePost(): <T>(path: string) => Promise<T> {
+/**
+ * Sends a `POST` to a route of the plugin; resolves the answer, read with `schema` when given, or
+ * throws `ActionRefused`.
+ */
+export function usePost(): <T>(path: string, schema?: z.ZodType<T>) => Promise<T> {
   const client = useFetchClient()
   const clientRef = useRef(client)
   clientRef.current = client
-  return useCallback(async <T>(path: string): Promise<T> => {
+  return useCallback(async <T>(path: string, schema?: z.ZodType<T>): Promise<T> => {
     try {
       const response = await clientRef.current.post<unknown>(
         `${ROUTE_PREFIX}${path}`,
@@ -71,7 +83,7 @@ export function usePost(): <T>(path: string) => Promise<T> {
           validateStatus: () => true,
         }
       )
-      const result = interpretPostResponse<T>(response.data)
+      const result = interpretPostResponse(response.data, schema)
       if (!result.ok) throw new ActionRefused(result.problem?.code)
       return result.data
     } catch (error) {

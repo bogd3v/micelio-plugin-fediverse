@@ -9,6 +9,7 @@ import type {
 
 import type { DeliveryObservation, OutboxMessageSummary } from '../types/delivery'
 import { decryptText, encryptText, isEncryptedEnvelope } from './key-encryption'
+import { isRecord } from './shape'
 
 /** The outbox message fields this module reads; Fedify's own type is not exported whole. */
 interface OutboxMessage {
@@ -44,25 +45,22 @@ export function currentObservation(): DeliveryObservation | undefined {
 }
 
 function isOutboxMessage(value: unknown): value is OutboxMessage {
-  if (value === null || value === undefined || typeof value !== 'object') return false
-  const message = value as Record<string, unknown>
   return (
-    message.type === 'outbox' &&
-    typeof message.inbox === 'string' &&
-    typeof message.attempt === 'number' &&
-    Array.isArray(message.keys)
+    isRecord(value) &&
+    value.type === 'outbox' &&
+    typeof value.inbox === 'string' &&
+    typeof value.attempt === 'number' &&
+    Array.isArray(value.keys)
   )
 }
 
 /** Any message that carries signing keys: an outbox message, or the fan-out that creates them. */
 function hasKeys(value: unknown): value is { keys: Array<{ keyId: string; privateKey: unknown }> } {
   return (
-    value !== null &&
-    value !== undefined &&
-    typeof value === 'object' &&
-    Array.isArray((value as { keys?: unknown }).keys) &&
-    (value as { keys: unknown[] }).keys.every(
-      (pair) =>
+    isRecord(value) &&
+    Array.isArray(value.keys) &&
+    value.keys.every(
+      (pair: unknown) =>
         pair !== null && pair !== undefined && typeof pair === 'object' && 'privateKey' in pair
     )
   )
@@ -91,11 +89,11 @@ function open(message: unknown, encryptionKey: string | null): unknown {
   if (!hasKeys(message)) return message
   return {
     ...message,
-    keys: message.keys.map((pair) =>
-      isEncryptedEnvelope(pair.privateKey)
-        ? { ...pair, privateKey: JSON.parse(decryptText(pair.privateKey, encryptionKey)) }
-        : pair
-    ),
+    keys: message.keys.map((pair) => {
+      if (!isEncryptedEnvelope(pair.privateKey)) return pair
+      const privateKey: unknown = JSON.parse(decryptText(pair.privateKey, encryptionKey))
+      return { ...pair, privateKey }
+    }),
   }
 }
 

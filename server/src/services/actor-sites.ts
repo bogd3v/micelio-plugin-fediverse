@@ -1,9 +1,12 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { ACTOR_IDENTIFIER } from '../constants/actor'
 import { SECTION_ATTRIBUTE } from '../constants/site-actor'
 import { SITE_UID } from '../constants/uids'
+import { actorSectionSchema } from '../schemas/site'
 import { publicOrigin } from '../utils/public-origin'
+import { readAs } from '../utils/shape'
 
 /** A site as the actor paths need it. */
 export interface ActorSite {
@@ -20,13 +23,15 @@ export interface ActorSite {
   identifier: string | null
 }
 
-interface SiteRow {
-  documentId: string
-  slug: string
-  isDefault: boolean | null
-  hosts: unknown
-  [SECTION_ATTRIBUTE]?: { identifier?: string | null } | null
-}
+const siteRowsSchema = z.array(
+  z.object({
+    documentId: z.string(),
+    slug: z.string().nullish(),
+    isDefault: z.boolean().nullish(),
+    hosts: z.unknown().optional(),
+    [SECTION_ATTRIBUTE]: actorSectionSchema,
+  })
+)
 
 function hostsOf(value: unknown): string[] {
   return Array.isArray(value)
@@ -39,11 +44,12 @@ function hostsOf(value: unknown): string[] {
  * not localised, so the first row that has them speaks for the site.
  */
 export async function listActorSites(strapi: Core.Strapi): Promise<ActorSite[]> {
-  const rows = (await strapi.db.query(SITE_UID).findMany({
+  const found = await strapi.db.query(SITE_UID).findMany({
     select: ['documentId', 'slug', 'isDefault', 'hosts'],
     populate: { [SECTION_ATTRIBUTE]: true },
     orderBy: { id: 'asc' },
-  })) as SiteRow[]
+  })
+  const rows = readAs(siteRowsSchema, found, 'the sites of the actors')
 
   const sites = new Map<string, ActorSite>()
   for (const row of rows) {
@@ -56,7 +62,7 @@ export async function listActorSites(strapi: Core.Strapi): Promise<ActorSite[]> 
     }
     sites.set(row.documentId, {
       documentId: row.documentId,
-      slug: row.slug,
+      slug: row.slug ?? '',
       isDefault: row.isDefault === true,
       hosts: hostsOf(row.hosts),
       identifier,

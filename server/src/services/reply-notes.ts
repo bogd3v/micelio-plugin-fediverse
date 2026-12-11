@@ -13,7 +13,9 @@ import type { Context } from '@fedify/fedify'
 
 import { COMMENT_UID } from '../constants/uids'
 import type { ReplyComment, ReplyTarget } from '../types/reply-notes'
+import { replyCommentSchema } from '../schemas/reply-notes'
 import { escapeHtml } from '../utils/html'
+import { hasMethod, isRecord, readAs } from '../utils/shape'
 import {
   findPublishedArticle,
   frontendDefaultLocale,
@@ -29,7 +31,7 @@ export async function loadReplyComment(
   strapi: Core.Strapi,
   where: { id: number } | { documentId: string }
 ): Promise<ReplyComment | null> {
-  const row = (await strapi.db.query(COMMENT_UID).findOne({
+  const row: unknown = await strapi.db.query(COMMENT_UID).findOne({
     where,
     populate: {
       threadOf: {
@@ -44,8 +46,8 @@ export async function loadReplyComment(
         ],
       },
     },
-  })) as ReplyComment | null
-  return row
+  })
+  return readAs(replyCommentSchema.nullish(), row, 'a comment') ?? null
 }
 
 /**
@@ -74,12 +76,27 @@ const MODERATE_PERMISSION = 'plugin::comments.comments-moderate'
  * the blog, so it asks for the permission itself, built the way Strapi's admin login builds an
  * admin's ability. A comment whose author is not a known admin user does not federate.
  */
-async function authorMayModerate(strapi: Core.Strapi, authorId: string | null): Promise<boolean> {
+async function authorMayModerate(
+  strapi: Core.Strapi,
+  authorId: string | null | undefined
+): Promise<boolean> {
   const id = Number(authorId)
   if (!Number.isInteger(id) || id <= 0) return false
-  const user = await strapi.service('admin::user').findOne(id)
-  if (user === null || user === undefined || user.isActive === false) return false
-  const ability = await strapi.service('admin::permission').engine.generateUserAbility(user)
+  const users: unknown = strapi.service('admin::user')
+  if (!hasMethod(users, 'findOne')) {
+    throw new TypeError('[fediverse] unexpected shape of the admin user service')
+  }
+  const user = await users.findOne(id)
+  if (!isRecord(user) || user.isActive === false) return false
+  const permissions: unknown = strapi.service('admin::permission')
+  const engine = isRecord(permissions) ? permissions.engine : undefined
+  if (!hasMethod(engine, 'generateUserAbility')) {
+    throw new TypeError('[fediverse] unexpected shape of the admin permission engine')
+  }
+  const ability = await engine.generateUserAbility(user)
+  if (!hasMethod(ability, 'can')) {
+    throw new TypeError('[fediverse] unexpected shape of the ability of an admin user')
+  }
   return ability.can(MODERATE_PERMISSION) === true
 }
 
@@ -125,7 +142,7 @@ export async function resolveReplyTarget(
     return null
   }
 
-  const documentId = comment.related.startsWith(RELATED_PREFIX)
+  const documentId = comment.related?.startsWith(RELATED_PREFIX)
     ? comment.related.slice(RELATED_PREFIX.length)
     : null
   const article = documentId ? await findPublishedArticle(strapi, documentId) : null
@@ -135,7 +152,7 @@ export async function resolveReplyTarget(
   return {
     parentUri: parent.fediverseUri,
     remoteAuthorId: parent.authorId,
-    remoteAuthorHandle: parent.fediverseActorHandle,
+    remoteAuthorHandle: parent.fediverseActorHandle ?? null,
     articleUrl: getFrontendArticleUrl(
       article.slug,
       article.locale,

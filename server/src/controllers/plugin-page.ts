@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { PERMISSION_MANAGE, PERMISSION_READ } from '../constants/permissions'
 import { ARTICLE_UID } from '../constants/uids'
@@ -10,9 +11,18 @@ import { retryFailedDelivery } from '../services/publisher'
 import { siteOfRequest } from '../services/sites'
 import type { FailureRow, FollowerRow, RetryResult } from '../types/plugin-page'
 import { sendProblem, type ProblemContext } from '../utils/problem'
+import { readAs } from '../utils/shape'
 
 /** Most failed deliveries the page lists. */
 const FAILURES_LIMIT = 50
+
+const titleRowsSchema = z.array(
+  z.object({
+    documentId: z.string(),
+    title: z.string().nullable(),
+    publishedAt: z.unknown().optional(),
+  })
+)
 
 interface Context extends ProblemContext {
   /** Every route that reads it declares `:documentId`. */
@@ -48,10 +58,11 @@ export default ({
   async function titlesOf(documentIds: string[]): Promise<Map<string, string | null>> {
     const titles = new Map<string, string | null>()
     if (documentIds.length === 0) return titles
-    const articles = (await strapi.db.query(ARTICLE_UID).findMany({
+    const found = await strapi.db.query(ARTICLE_UID).findMany({
       select: ['documentId', 'title', 'publishedAt'],
       where: { documentId: { $in: documentIds }, locale: await getDefaultLocale(strapi) },
-    })) as Array<{ documentId: string; title: string | null; publishedAt: string | null }>
+    })
+    const articles = readAs(titleRowsSchema, found, 'the article titles')
     for (const article of articles.filter(
       (row) => row.publishedAt !== null && row.publishedAt !== undefined
     )) {

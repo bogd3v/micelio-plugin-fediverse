@@ -7,6 +7,8 @@
     "module": "Preserve",
     "moduleResolution": "Bundler",
     "target": "ES2022",
+    // As server/tsconfig.json: the server's sources the suites import use WebCrypto's types.
+    "lib": ["ES2022", "DOM"],
     "noEmit": true,
     // The admin entry's components, which a suite imports with the Design System mocked.
     "jsx": "react-jsx",

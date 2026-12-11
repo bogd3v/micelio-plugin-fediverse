@@ -4,6 +4,9 @@
 type DiagnosticId =
   'public-url' | 'actor-key' | 'webfinger' | 'backend' | 'followers' | 'inbox-refusals'
 
+/** The diagnostics that pass or fail for one site: the checks of the core's Status page. */
+export type SiteCheckId = Extract<DiagnosticId, 'public-url' | 'actor-key' | 'webfinger'>
+
 /**
  * One diagnostic. A check that can fail has `ok`; one that only reports a number has `value`.
  *
@@ -11,8 +14,8 @@ type DiagnosticId =
  * `code` names the failing condition, stable for a client: the page shows the fix text of
  * `docs/operate/configure.md` that belongs to it.
  */
-export interface Diagnostic {
-  id: DiagnosticId
+export interface Diagnostic<Id extends DiagnosticId = DiagnosticId> {
+  id: Id
   /** `null` for a figure that is not a pass or a fail. */
   ok: boolean | null
   /** Why it fails, when `ok` is false. */
@@ -61,6 +64,7 @@ export interface FailureRow {
   title: string | null
   lastActivityType: 'Create' | 'Update' | 'Delete' | null
   lastActivityAt: string | null
-  attempts: number
+  /** `null` only for a row written without it. */
+  attempts: number | null
   lastError: string | null
 }

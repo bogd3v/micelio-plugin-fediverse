@@ -1,9 +1,11 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { ARTICLE_UID, COMMENT_UID } from '../constants/uids'
 import type { IncomingReply, IngestResult, ReplyContext, ReplyParent } from '../types/replies'
 import { findPublishedArticle, getDefaultLocale, resolveArticleId } from './articles'
 import { isActorBlocked } from './followers'
+import { readAs } from '../utils/shape'
 
 const MAX_CONTENT_LENGTH = 5000
 
@@ -17,9 +19,12 @@ const NAMED_ENTITIES: Record<string, string> = {
 }
 
 function decodeEntities(text: string): string {
-  return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (match, dec, hex, name) => {
+  const entity = /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi
+  // A replacer gets `undefined` for a group that did not take part: one of the three always does.
+  type Group = string | undefined
+  return text.replace(entity, (match: string, dec: Group, hex: Group, name: Group) => {
     if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? match
-    const code = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16)
+    const code = dec ? Number.parseInt(dec, 10) : Number.parseInt(String(hex), 16)
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
   })
 }
@@ -105,12 +110,17 @@ export function toCommentContent(html: string, usernames: string | string[]): st
   return stripLeadingMentions(htmlToPlainText(html), usernames).slice(0, MAX_CONTENT_LENGTH)
 }
 
-interface CommentRow {
-  documentId: string
-  related?: string | null
-  authorId?: string | null
-  content?: string | null
-}
+const commentRowSchema = z.object({
+  documentId: z.string(),
+  related: z.string().nullish(),
+  authorId: z.string().nullish(),
+  content: z.string().nullish(),
+})
+
+type CommentRow = z.infer<typeof commentRowSchema>
+
+const storedCommentSchema = commentRowSchema.nullish()
+const createdCommentSchema = z.object({ documentId: z.string() })
 
 /** An `ignored` result with its reason. */
 export const ignored = (reason: string): IngestResult => ({ status: 'ignored', reason })
@@ -118,25 +128,27 @@ export const ignored = (reason: string): IngestResult => ({ status: 'ignored', r
 // The generated types for plugin content types don't include the comments
 // plugin's attributes (or our extension's), so type the document service by hand.
 interface CommentDocuments {
-  findFirst(params: { filters: Record<string, unknown> }): Promise<unknown>
-  create(params: { data: Record<string, unknown> }): Promise<unknown>
+  findFirst(params: { filters: Record<string, string> }): Promise<unknown>
+  create(params: { data: Record<string, unknown> & { content: string } }): Promise<unknown>
   update(params: { documentId: string; data: Record<string, unknown> }): Promise<unknown>
 }
 
 function comments(strapi: Core.Strapi): CommentDocuments {
-  return strapi.documents(COMMENT_UID) as unknown as CommentDocuments
+  return strapi.documents(COMMENT_UID)
 }
 
 async function findCommentByUri(strapi: Core.Strapi, uri: string): Promise<CommentRow | null> {
-  return (await comments(strapi).findFirst({
+  const row = await comments(strapi).findFirst({
     filters: { fediverseUri: uri },
-  })) as CommentRow | null
+  })
+  return readAs(storedCommentSchema, row, 'a stored reply') ?? null
 }
 
 async function findCommentByNoteUri(strapi: Core.Strapi, uri: string): Promise<CommentRow | null> {
-  return (await comments(strapi).findFirst({
+  const row = await comments(strapi).findFirst({
     filters: { fediverseNoteUri: uri },
-  })) as CommentRow | null
+  })
+  return readAs(storedCommentSchema, row, 'a moderator reply') ?? null
 }
 
 /** Why a reply whose `inReplyTo` matches nothing stored is ignored by `ingestReply`. */
@@ -187,7 +199,7 @@ export async function storeReply(
   const content = toCommentContent(reply.contentHtml, context.actorUsernames)
   if (!content) return ignored('empty after sanitizing')
 
-  const created = (await comments(strapi).create({
+  const inserted = await comments(strapi).create({
     data: {
       content,
       related: `${ARTICLE_UID}:${parent.articleId}`,
@@ -201,7 +213,8 @@ export async function storeReply(
       fediverseActorHandle: reply.handle ?? undefined,
       ...(parent.parentDocumentId ? { threadOf: parent.parentDocumentId } : {}),
     },
-  })) as CommentRow
+  })
+  const created = readAs(createdCommentSchema, inserted, 'a created reply')
 
   return { status: 'applied', documentId: created.documentId }
 }

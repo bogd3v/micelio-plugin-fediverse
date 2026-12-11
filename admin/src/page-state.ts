@@ -1,34 +1,57 @@
 /** Pure logic of the plugin page: what to say about a diagnostic, a follower, a failure. */
 
-/** One diagnostic, as `GET /fediverse-panel/diagnostics` answers. */
-export interface Check {
-  id: string
+import { z } from 'zod'
+
+const checkSchema = z.object({
+  id: z.string(),
   /** `null` for a figure that is not a pass or a fail. */
-  ok: boolean | null
+  ok: z.boolean().nullable(),
   /** The failing condition, when `ok` is false. */
-  code: string | null
-  value: string | number | null
-}
+  code: z.string().nullable(),
+  value: z.union([z.string(), z.number()]).nullable(),
+})
+
+const followerSchema = z.object({
+  documentId: z.string(),
+  handle: z.string().nullable(),
+  name: z.string().nullable(),
+  since: z.string(),
+  blocked: z.boolean(),
+  unreachableSince: z.string().nullable(),
+})
+
+const failureSchema = z.object({
+  articleDocumentId: z.string(),
+  title: z.string().nullable(),
+  lastActivityType: z.enum(['Create', 'Update', 'Delete']).nullable(),
+  lastActivityAt: z.string().nullable(),
+  attempts: z.number().nullable(),
+  lastError: z.string().nullable(),
+})
+
+/** One diagnostic, as `GET /fediverse-panel/diagnostics` answers. */
+export type Check = z.infer<typeof checkSchema>
 
 /** A row of the followers table. */
-export interface Follower {
-  documentId: string
-  handle: string | null
-  name: string | null
-  since: string
-  blocked: boolean
-  unreachableSince: string | null
-}
+export type Follower = z.infer<typeof followerSchema>
 
 /** A failed delivery. */
-export interface Failure {
-  articleDocumentId: string
-  title: string | null
-  lastActivityType: 'Create' | 'Update' | 'Delete' | null
-  lastActivityAt: string | null
-  attempts: number
-  lastError: string | null
-}
+export type Failure = z.infer<typeof failureSchema>
+
+/** What `GET /fediverse-panel/diagnostics` answers. */
+export const checksSchema = z.object({ checks: z.array(checkSchema) })
+
+/** What `GET /fediverse-panel/followers` answers. */
+export const followersSchema = z.object({ followers: z.array(followerSchema) })
+
+/** What `GET /fediverse-panel/failures` answers. */
+export const failuresSchema = z.object({ failures: z.array(failureSchema) })
+
+/** What `POST /fediverse-panel/failures/:documentId/retry` answers, as the page reads it. */
+export const retryResultSchema = z.object({
+  activity: z.enum(['Create', 'Update', 'Delete']),
+  queued: z.number(),
+})
 
 /** The message id of a diagnostic's name. */
 export function checkLabelId(check: Check): string {

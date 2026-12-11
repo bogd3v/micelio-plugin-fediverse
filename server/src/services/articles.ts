@@ -1,6 +1,7 @@
 import type { Core } from '@strapi/strapi'
 
 import { Temporal } from '@js-temporal/polyfill'
+import { z } from 'zod'
 import type { Context } from '@fedify/fedify'
 import {
   Article,
@@ -30,7 +31,9 @@ import { findFirstPublished } from './federated-articles'
 import { resolveSite } from './sites'
 import { escapeHtml } from '../utils/html'
 import { firstRow } from '../utils/first-row'
+import { getDefaultLocale } from '../utils/configured-locale'
 import { frontendBaseUrl } from '../utils/frontend-url'
+import { readAs } from '../utils/shape'
 
 /** `shared.image-credit` of the cover. */
 interface ImageCreditRow {
@@ -85,6 +88,10 @@ const ABSOLUTE_HTTPS_URL = /^https:\/\/[^\s/\\]\S*$/i
 
 let warnedLocaleVariable = false
 
+export { getDefaultLocale }
+
+const localeSettingSchema = z.object({ defaultLocale: z.string().nullish() }).nullish()
+
 /**
  * The locale the frontend serves without a prefix: `defaultLocale` of the site, and only when the
  * site has none, `FRONTEND_DEFAULT_LOCALE` (deprecated; it logs a warning, once) and then `en`.
@@ -94,9 +101,10 @@ let warnedLocaleVariable = false
 export async function frontendDefaultLocale(strapi: Core.Strapi, site?: string): Promise<string> {
   let fromSite: string | null | undefined
   try {
-    const row = (await strapi.documents(SITE_UID).findOne({
+    const found: unknown = await strapi.documents(SITE_UID).findOne({
       documentId: await resolveSite(strapi, site),
-    })) as { defaultLocale?: string | null } | null
+    })
+    const row = readAs(localeSettingSchema, found, 'the default locale of a site')
     fromSite = row?.defaultLocale
   } catch {
     // No site to read yet (the boot has not created it): the variable and the default still apply.
@@ -200,12 +208,6 @@ export async function resolveArticleId(
   return parseArticleUri(uri) ?? (await findArticleDocumentIdByUrl(strapi, uri))
 }
 
-/** The locale an article must have published to be federated: its anchor. */
-export async function getDefaultLocale(strapi: Core.Strapi): Promise<string> {
-  const locale = await strapi.plugin('i18n').service('locales').getDefaultLocale()
-  return locale as string
-}
-
 /**
  * Media usable as the preview image: it must have a URL and, when the mime type
  * is known, be an image — `cover` and `metaImage` also accept videos and files.
@@ -242,11 +244,10 @@ function formatCreditHtml(
   if (!credit?.license) return null
   const lang = locale?.startsWith('es') ? 'es' : 'en'
   const license = LICENSES[credit.license]
+  const source = credit.source || credit.sourceUrl
   const parts = [
     credit.author ? link(credit.author, credit.authorUrl) : null,
-    credit.source || credit.sourceUrl
-      ? link(credit.source || credit.sourceUrl!, credit.sourceUrl)
-      : null,
+    source ? link(source, credit.sourceUrl) : null,
     license
       ? link(license.label[lang], credit.licenseUrl || license.url, 'license nofollow noopener')
       : null,
@@ -262,9 +263,8 @@ function formatCreditHtml(
  * attribute is optional, and Strapi refuses to populate one that does not exist.
  */
 function translationCreditsPopulate(strapi: Core.Strapi): { translationCredits?: true } {
-  const article = strapi.contentType(ARTICLE_UID as never) as
-    { attributes?: Record<string, unknown> } | undefined
-  return article?.attributes?.translationCredits ? { translationCredits: true } : {}
+  const found = strapi.contentType(ARTICLE_UID)?.attributes?.translationCredits
+  return found ? { translationCredits: true } : {}
 }
 
 /**

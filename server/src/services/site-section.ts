@@ -3,6 +3,7 @@ import type { Core } from '@strapi/strapi'
 import { ACTOR_COMPONENT_UID, SECTION_ID, SECTION_LABEL } from '../constants/site-actor'
 import { PERMISSION_READ } from '../constants/permissions'
 import { extensionsOf } from '../utils/core-extensions'
+import { hasMethod } from '../utils/shape'
 
 /**
  * The component of the section: the actor's `identifier` and nothing else. It has no default, so
@@ -29,7 +30,11 @@ const ACTOR_COMPONENT_SCHEMA = {
  */
 export function registerActorSection(strapi: Core.Strapi): void {
   const [category, name] = ACTOR_COMPONENT_UID.split('.')
-  strapi.get('components').add({
+  const components: unknown = strapi.get('components')
+  if (!hasMethod(components, 'add')) {
+    throw new TypeError('[fediverse] unexpected shape of the component registry')
+  }
+  components.add({
     [ACTOR_COMPONENT_UID]: {
       ...structuredClone(ACTOR_COMPONENT_SCHEMA),
       __schema__: structuredClone(ACTOR_COMPONENT_SCHEMA),

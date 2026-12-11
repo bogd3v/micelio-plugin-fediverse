@@ -1,19 +1,28 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { FOLLOWER_UID } from '../constants/uids'
 import type { FollowerInput, FollowerRecord } from '../types/followers'
+import { readAs } from '../utils/shape'
 import { inSite, resolveSite, siteRowId } from './sites'
 
-interface FollowerRow {
-  documentId: string
-  actorId: string
-  handle?: string | null
-  name?: string | null
-  inbox?: string | null
-  avatar?: string | null
-  blocked?: boolean
-  unreachableSince?: string | null
-}
+const followerRowSchema = z.object({
+  documentId: z.string(),
+  actorId: z.string(),
+  handle: z.string().nullish(),
+  name: z.string().nullish(),
+  inbox: z.string().nullish(),
+  avatar: z.string().nullish(),
+  blocked: z.boolean().nullish(),
+  unreachableSince: z.string().nullish(),
+})
+
+type FollowerRow = z.infer<typeof followerRowSchema>
+
+const followerRowsSchema = z.array(followerRowSchema)
+/** The columns `blockedActorIds` selects; a value that is no actor id is dropped, not refused. */
+const actorIdRowsSchema = z.array(z.object({ actorId: z.unknown().optional() }))
+const listedRowsSchema = z.array(followerRowSchema.extend({ createdAt: z.string() }))
 
 function query(strapi: Core.Strapi) {
   // db.query is used instead of strapi.documents because the plugin's
@@ -36,21 +45,22 @@ function toRecord(row: FollowerRow): FollowerRecord {
 
 /** Every row of one actor on a site, oldest first. More than one is possible: see `settleDuplicates`. */
 async function rowsOf(strapi: Core.Strapi, site: string, actorId: string): Promise<FollowerRow[]> {
-  return (await query(strapi).findMany({
+  const rows = await query(strapi).findMany({
     where: { ...inSite(site), actorId },
     orderBy: { id: 'asc' },
-  })) as FollowerRow[]
+  })
+  return readAs(followerRowsSchema, rows, 'the rows of a follower')
 }
 
 /** Deletes the given rows unless an admin has blocked them in the meantime. */
 async function deleteUnblocked(strapi: Core.Strapi, rows: FollowerRow[]): Promise<number> {
   if (rows.length === 0) return 0
-  const result = (await query(strapi).deleteMany({
+  const result = await query(strapi).deleteMany({
     where: {
       documentId: { $in: rows.map((row) => row.documentId) },
       $or: [{ blocked: false }, { blocked: { $null: true } }],
     },
-  })) as { count: number }
+  })
   return result.count
 }
 
@@ -123,7 +133,7 @@ export async function recordFollower(
       return toRecord(existing)
     }
 
-    const updated = await query(strapi).update({
+    const updated: unknown = await query(strapi).update({
       where: { documentId: existing.documentId },
       data: {
         handle: input.handle ?? null,
@@ -132,10 +142,10 @@ export async function recordFollower(
         avatar: input.avatar ?? null,
       },
     })
-    return toRecord(updated as FollowerRow)
+    return toRecord(readAs(followerRowSchema, updated, 'an updated follower'))
   }
 
-  const created = await query(strapi).create({
+  const created: unknown = await query(strapi).create({
     data: {
       actorId: input.actorId,
       handle: input.handle ?? null,
@@ -151,7 +161,9 @@ export async function recordFollower(
   // An Undo can also have removed the row already, hence the fallback.
   const [oldest, ...duplicates] = await rowsOf(strapi, site, input.actorId)
   return toRecord(
-    oldest ? await settleDuplicates(strapi, site, oldest, duplicates) : (created as FollowerRow)
+    oldest
+      ? await settleDuplicates(strapi, site, oldest, duplicates)
+      : readAs(followerRowSchema, created, 'a created follower')
   )
 }
 
@@ -200,11 +212,13 @@ export async function isActorBlocked(
 
 /** The actors with a blocked row: none of their rows counts as an active follower. */
 async function blockedActorIds(strapi: Core.Strapi, site: string): Promise<string[]> {
-  const rows = (await query(strapi).findMany({
+  const rows = await query(strapi).findMany({
     where: { ...inSite(site), blocked: true },
     select: ['actorId'],
-  })) as Array<{ actorId: string }>
-  return rows.map((row) => row.actorId).filter((actorId) => typeof actorId === 'string')
+  })
+  return readAs(actorIdRowsSchema, rows, 'the blocked actors')
+    .map((row) => row.actorId)
+    .filter((actorId) => typeof actorId === 'string')
 }
 
 /** The `where` of a site's active followers (`blocked` false) or of the blocked ones (`blocked` true). */
@@ -227,11 +241,11 @@ export async function listFollowers(
   options: { blocked?: boolean; site?: string } = {}
 ): Promise<FollowerRecord[]> {
   const blocked = options.blocked ?? false
-  const rows = (await query(strapi).findMany({
+  const rows = await query(strapi).findMany({
     where: await followersWhere(strapi, await resolveSite(strapi, options.site), blocked),
     orderBy: { createdAt: 'asc' },
-  })) as FollowerRow[]
-  return rows.map(toRecord)
+  })
+  return readAs(followerRowsSchema, rows, 'the followers').map(toRecord)
 }
 
 /**
@@ -261,12 +275,15 @@ export async function listFollowerRows(
   strapi: Core.Strapi,
   site?: string
 ): Promise<Array<FollowerRecord & { since: string }>> {
-  const rows = (await query(strapi).findMany({
+  const rows = await query(strapi).findMany({
     where: inSite(await resolveSite(strapi, site)),
     orderBy: { createdAt: 'desc' },
     limit: FOLLOWER_ROWS_LIMIT,
-  })) as Array<FollowerRow & { createdAt: string }>
-  return rows.map((row) => ({ ...toRecord(row), since: row.createdAt }))
+  })
+  return readAs(listedRowsSchema, rows, 'the follower list').map((row) => ({
+    ...toRecord(row),
+    since: row.createdAt,
+  }))
 }
 
 /**
@@ -289,9 +306,10 @@ export async function setActorBlocked(
   siteId?: string
 ): Promise<boolean> {
   const site = await resolveSite(strapi, siteId)
-  const row = (await query(strapi).findOne({
+  const found: unknown = await query(strapi).findOne({
     where: { ...inSite(site), documentId },
-  })) as FollowerRow | null
+  })
+  const row = readAs(followerRowSchema.nullish(), found, 'a follower')
   if (row === null || row === undefined) return false
   await query(strapi).updateMany({
     where: { ...inSite(site), actorId: row.actorId },
@@ -315,10 +333,10 @@ export async function markUnreachable(
   inbox: string,
   site?: string
 ): Promise<number> {
-  const result = (await query(strapi).updateMany({
+  const result = await query(strapi).updateMany({
     where: { ...inSite(await resolveSite(strapi, site)), inbox, unreachableSince: { $null: true } },
     data: { unreachableSince: new Date().toISOString() },
-  })) as { count: number }
+  })
   return result.count
 }
 
@@ -334,14 +352,14 @@ export async function markReachable(
   actorId: string,
   site?: string
 ): Promise<number> {
-  const result = (await query(strapi).updateMany({
+  const result = await query(strapi).updateMany({
     where: {
       ...inSite(await resolveSite(strapi, site)),
       actorId,
       unreachableSince: { $notNull: true },
     },
     data: { unreachableSince: null },
-  })) as { count: number }
+  })
   return result.count
 }
 

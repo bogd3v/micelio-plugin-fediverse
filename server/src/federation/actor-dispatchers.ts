@@ -1,4 +1,4 @@
-import type { Context, Federation, RequestContext } from '@fedify/fedify'
+import type { Context, Federation } from '@fedify/fedify'
 import type { Person } from '@fedify/fedify/vocab'
 
 import { ACTOR_PATH } from '../constants/paths'
@@ -25,7 +25,8 @@ export function registerActorDispatchers(
     // The host of the `acct:` resource names the site (see `withHandleHost`), the username its actor.
     .mapHandle(async (ctx, username) => {
       // Fedify answers WebFinger with a request context, whose `url` is the one `withHandleHost` set.
-      const { url } = ctx as unknown as RequestContext<FediverseContextData>
+      if (!('url' in ctx) || !(ctx.url instanceof URL)) return null
+      const { url } = ctx
       const host = /^acct:[^@]+@([^@]+)$/i.exec(url.searchParams.get('resource') ?? '')?.[1]
       const site = await siteByHandleHost(ctx.data.strapi, (host ?? url.host).toLowerCase())
       if (site?.identifier === null || site?.identifier === undefined) return null

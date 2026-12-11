@@ -1,5 +1,5 @@
 import type { Core } from '@strapi/strapi'
-import { withSiteScope } from '@micelio/strapi-plugin-core/strapi-server'
+import { withSiteScope, type MicelioHooks } from '@micelio/strapi-plugin-core/strapi-server'
 
 import federatedArticleSchema from './content-types/federated-article/schema.json'
 import followerSchema from './content-types/follower/schema.json'
@@ -82,10 +82,8 @@ const enabledPlugin = {
     // The core's `hooks` service exists from the start, whatever the order of the plugins.
     stopSiteCreated = strapi
       .plugin('micelio')
-      .service('hooks')
-      .on('siteCreated', (payload: { site: string; isDefault: boolean }) =>
-        onSiteCreated(strapi, payload)
-      )
+      .service<MicelioHooks>('hooks')
+      .on('siteCreated', (payload) => onSiteCreated(strapi, payload))
     // Articles of the editorial workflow are federated from the hooks of the core (ADR-0017, section 5).
     subscribePublisherHooks(strapi)
   },

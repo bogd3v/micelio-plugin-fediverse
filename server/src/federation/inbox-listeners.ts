@@ -14,6 +14,7 @@ import {
   Delete,
   Follow,
   getActorHandle,
+  isActor,
   Like,
   Note,
   Undo,
@@ -68,7 +69,9 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
       // Dereference the remote actor for display data (name, inbox, icon).
       let remoteActor: Actor | null = null
       try {
-        remoteActor = (await ctx.lookupObject(actorId)) as Actor | null
+        const found = await ctx.lookupObject(actorId)
+        // What answers at an actor id but is no actor has no name, inbox or avatar to keep.
+        remoteActor = isActor(found) ? found : null
       } catch (error) {
         strapi.log.warn(`[fediverse] failed to look up follower actor ${actorId.href}`, { error })
       }
@@ -152,9 +155,10 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
 
       if (undone instanceof Follow) {
         const target = await actorOfUri(ctx, undone.objectId)
-        const removed = await removeFollower(strapi, undone.actorId!.href, target?.site.documentId)
+        // The embedded actor is the sender's: checked above.
+        const removed = await removeFollower(strapi, undo.actorId.href, target?.site.documentId)
         if (removed) {
-          strapi.log.info(`[fediverse] unfollowed: ${undone.actorId!.href}`)
+          strapi.log.info(`[fediverse] unfollowed: ${undo.actorId.href}`)
         }
         return
       }
@@ -226,12 +230,7 @@ export function registerInboxListeners(federation: Federation<FediverseContextDa
         documentLoader: ctx.documentLoader,
         suppressError: true,
       })
-      const remote = await describeRemoteActor(
-        strapi,
-        actor as Actor | null,
-        create.actorId,
-        ctx.documentLoader
-      )
+      const remote = await describeRemoteActor(strapi, actor, create.actorId, ctx.documentLoader)
 
       const result = await ingestReplyThread(
         strapi,
@@ -377,7 +376,7 @@ async function receiveInteraction(
   })
   let handle: string | null = null
   try {
-    handle = cleanRemoteText(await getActorHandle((actor as Actor | null) ?? activity.actorId))
+    handle = cleanRemoteText(await getActorHandle(actor ?? activity.actorId))
   } catch {
     handle = null
   }
@@ -426,7 +425,7 @@ function heardFrom<TActivity extends Activity>(
 function heardFromListeners(
   setters: InboxListenerSetters<FediverseContextData>
 ): InboxListenerSetters<FediverseContextData> {
-  const register = setters.on.bind(setters) as typeof setters.on
-  setters.on = ((type, listener) => register(type, heardFrom(listener))) as typeof setters.on
+  const register = setters.on.bind(setters)
+  setters.on = (type, listener) => register(type, heardFrom(listener))
   return setters
 }
