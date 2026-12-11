@@ -1,10 +1,12 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { ARTICLE_UID, COMMENT_UID, INTERACTION_UID, SITE_UID } from '../constants/uids'
 import type { ArticleStats, RankingOptions, RankingPage } from '../types/stats'
 import { getDefaultLocale } from './articles'
 import { listFollowers } from './followers'
 import { resolveSite } from './sites'
+import { readAs } from '../utils/shape'
 
 /** Comments point at their article as `api::article.article:<documentId>`. */
 const RELATED_PREFIX = `${ARTICLE_UID}:`
@@ -24,7 +26,43 @@ export const RANKING_MAX_PAGE = 10_000
 export const RANKING_TEXT_MAX_LENGTH = 200
 
 type Knex = Core.Strapi['db']['connection']
-type QueryBuilder = ReturnType<Knex>
+// A row is `unknown` here: what a query answers is checked where it is read.
+type QueryBuilder = ReturnType<typeof tableOf>
+
+/** The join table of the `site` relation, as Strapi's database metadata describes it. */
+const siteRelationSchema = z.object({
+  joinTable: z.object({
+    name: z.string(),
+    joinColumn: z.object({ name: z.string() }),
+    inverseJoinColumn: z.object({ name: z.string() }),
+  }),
+})
+
+// The rows of the raw queries. The counters come as numbers or strings, by the database.
+const statusRowsSchema = z.array(z.object({ status: z.string(), replies: z.unknown().optional() }))
+const titleRowsSchema = z.array(z.object({ documentId: z.string(), title: z.string().nullish() }))
+const publishedRowsSchema = z.array(z.object({ document_id: z.string() }))
+const interactionRowsSchema = z.array(
+  z.object({
+    document_id: z.string().nullable(),
+    likes: z.unknown().optional(),
+    boosts: z.unknown().optional(),
+  })
+)
+const replyRowsSchema = z.array(
+  z.object({ document_id: z.string().nullable(), replies: z.unknown().optional() })
+)
+const totalRowsSchema = z.array(z.object({ total: z.union([z.string(), z.number()]).optional() }))
+const rankedRowsSchema = z.array(
+  z.object({
+    document_id: z.string(),
+    likes: z.unknown().optional(),
+    boosts: z.unknown().optional(),
+    replies: z.unknown().optional(),
+  })
+)
+
+const tableOf = (knex: Knex, table: string) => knex<Record<string, unknown>>(table)
 
 interface Model {
   table: string
@@ -36,8 +74,8 @@ function model(strapi: Core.Strapi, uid: string): Model {
   return {
     table: metadata.tableName,
     column: (attribute) => {
-      const column = (metadata.attributes[attribute] as { columnName?: string } | undefined)
-        ?.columnName
+      const found = metadata.attributes[attribute]
+      const column = found && 'columnName' in found ? found.columnName : undefined
       if (!column) throw new Error(`fediverse stats: ${uid} has no column for ${attribute}`)
       return column
     },
@@ -54,10 +92,10 @@ async function blockedActorIds(strapi: Core.Strapi, site: string): Promise<strin
  */
 function onlySite(strapi: Core.Strapi, query: QueryBuilder, site: string): void {
   const knex = strapi.db.connection
-  const link = (
-    strapi.db.metadata.get(INTERACTION_UID).attributes.site as unknown as {
-      joinTable: { name: string; joinColumn: { name: string }; inverseJoinColumn: { name: string } }
-    }
+  const link = readAs(
+    siteRelationSchema,
+    strapi.db.metadata.get(INTERACTION_UID).attributes.site,
+    'the site relation of the interactions'
   ).joinTable
   const siteModel = model(strapi, SITE_UID)
   query.whereIn(
@@ -86,7 +124,8 @@ function interactionCounts(
   const documentId = interaction.column('articleDocumentId')
   const type = interaction.column('type')
 
-  const query = knex(interaction.table)
+  const query = tableOf(knex, interaction.table)
+  query
     .select(`${documentId} as document_id`)
     .select(knex.raw('SUM(CASE WHEN ?? = ? THEN 1 ELSE 0 END) as likes', [type, 'like']))
     .select(knex.raw('SUM(CASE WHEN ?? = ? THEN 1 ELSE 0 END) as boosts', [type, 'boost']))
@@ -108,13 +147,19 @@ function replyCounts(strapi: Core.Strapi, blocked: string[], documentIds?: strin
   const comment = model(strapi, COMMENT_UID)
   const related = comment.column('related')
 
-  const query = knex(comment.table)
+  const query = tableOf(knex, comment.table)
+  query
     .select(knex.raw('SUBSTR(??, ?) as document_id', [related, RELATED_PREFIX.length + 1]))
     .count({ replies: '*' })
     .where(comment.column('approvalStatus'), 'APPROVED')
     .whereNotNull(comment.column('fediverseUri'))
-    .where((q) => q.whereNull(comment.column('removed')).orWhere(comment.column('removed'), false))
-    .where((q) => q.whereNull(comment.column('blocked')).orWhere(comment.column('blocked'), false))
+    // Block bodies: a callback that returns the builder would look like one that returns a promise.
+    .where((q) => {
+      q.whereNull(comment.column('removed')).orWhere(comment.column('removed'), false)
+    })
+    .where((q) => {
+      q.whereNull(comment.column('blocked')).orWhere(comment.column('blocked'), false)
+    })
     // Grouped by the column itself: Postgres would treat two parameterized
     // SUBSTR() calls in SELECT and GROUP BY as different expressions.
     .groupBy(related)
@@ -150,13 +195,19 @@ export async function replyCountsByStatus(
     .where(comment.column('related'), `${RELATED_PREFIX}${documentId}`)
     .whereIn(status, ['APPROVED', 'PENDING'])
     .whereNotNull(comment.column('fediverseUri'))
-    .where((q) => q.whereNull(comment.column('removed')).orWhere(comment.column('removed'), false))
-    .where((q) => q.whereNull(comment.column('blocked')).orWhere(comment.column('blocked'), false))
+    // Block bodies: a callback that returns the builder would look like one that returns a promise.
+    .where((q) => {
+      q.whereNull(comment.column('removed')).orWhere(comment.column('removed'), false)
+    })
+    .where((q) => {
+      q.whereNull(comment.column('blocked')).orWhere(comment.column('blocked'), false)
+    })
     .groupBy(status)
   if (blocked.length > 0) query.whereNotIn(comment.column('authorId'), blocked)
 
   const counts = { approved: 0, pending: 0 }
-  for (const row of (await query) as { status: string; replies: unknown }[]) {
+  const rows: unknown = await query
+  for (const row of readAs(statusRowsSchema, rows, 'the reply counts by status')) {
     if (row.status === 'APPROVED') counts.approved = toNumber(row.replies)
     if (row.status === 'PENDING') counts.pending = toNumber(row.replies)
   }
@@ -166,8 +217,7 @@ export async function replyCountsByStatus(
 /** Published article rows (one per document) in `locale`. */
 function publishedArticles(strapi: Core.Strapi, locale: string): QueryBuilder {
   const article = model(strapi, ARTICLE_UID)
-  return strapi.db
-    .connection(`${article.table} as article`)
+  return tableOf(strapi.db.connection, `${article.table} as article`)
     .whereNotNull(`article.${article.column('publishedAt')}`)
     .where(`article.${article.column('locale')}`, locale)
 }
@@ -184,7 +234,7 @@ async function filteredDocumentIds(
   locale: string,
   { category, tag, search }: Pick<RankingOptions, 'category' | 'tag' | 'search'>
 ): Promise<string[]> {
-  const rows = (await strapi.db.query(ARTICLE_UID).findMany({
+  const found = await strapi.db.query(ARTICLE_UID).findMany({
     select: ['documentId', 'title'],
     where: {
       locale,
@@ -193,7 +243,8 @@ async function filteredDocumentIds(
       ...(tag ? { tags: { slug: { $eq: tag } } } : {}),
       ...(search ? { title: { $containsi: search } } : {}),
     },
-  })) as { documentId: string; title: string | null }[]
+  })
+  const rows = readAs(titleRowsSchema, found, 'the filtered articles')
 
   const term = search?.toLocaleLowerCase()
   return [
@@ -223,26 +274,27 @@ export async function statsForArticles(
   const locale = await getDefaultLocale(strapi)
   const blocked = await blockedActorIds(strapi, site)
 
-  const [published, interactions, replies] = await Promise.all([
+  const answers: unknown[] = await Promise.all([
     publishedArticles(strapi, locale)
       .whereIn(`article.${article.column('documentId')}`, ids)
       .select(`article.${article.column('documentId')} as document_id`),
     interactionCounts(strapi, site, blocked, ids),
     replyCounts(strapi, blocked, ids),
   ])
+  const [published, interactions, replies] = answers
 
   const result: Record<string, ArticleStats> = {}
-  for (const row of published as { document_id: string }[]) {
+  for (const row of readAs(publishedRowsSchema, published, 'the published articles')) {
     result[row.document_id] = { likes: 0, boosts: 0, replies: 0 }
   }
-  for (const row of interactions as { document_id: string; likes: unknown; boosts: unknown }[]) {
-    const entry = result[row.document_id]
+  for (const row of readAs(interactionRowsSchema, interactions, 'the interaction counts')) {
+    const entry = result[String(row.document_id)]
     if (!entry) continue
     entry.likes = toNumber(row.likes)
     entry.boosts = toNumber(row.boosts)
   }
-  for (const row of replies as { document_id: string; replies: unknown }[]) {
-    const entry = result[row.document_id]
+  for (const row of readAs(replyRowsSchema, replies, 'the reply counts')) {
+    const entry = result[String(row.document_id)]
     if (entry) entry.replies = toNumber(row.replies)
   }
   return result
@@ -280,7 +332,7 @@ export async function rankArticles(
   const boosts = 'COALESCE(interactions.boosts, 0)'
   const replies = 'COALESCE(replies.replies, 0)'
 
-  const [rows, totals] = await Promise.all([
+  const answers: unknown[] = await Promise.all([
     articles()
       .leftJoin(
         interactionCounts(strapi, site, blocked).as('interactions'),
@@ -299,13 +351,12 @@ export async function rankArticles(
       .offset((page - 1) * pageSize),
     articles().count({ total: '*' }),
   ])
+  const [rows, totals] = answers
 
   // Knex types count() rows loosely; it is one row with `total`.
-  const count = toNumber((totals as { total?: string | number }[])[0]?.total)
+  const count = toNumber(readAs(totalRowsSchema, totals, 'the ranking total')[0]?.total)
   return {
-    data: (
-      rows as { document_id: string; likes: unknown; boosts: unknown; replies: unknown }[]
-    ).map((row) => ({
+    data: readAs(rankedRowsSchema, rows, 'the ranked articles').map((row) => ({
       documentId: row.document_id,
       likes: toNumber(row.likes),
       boosts: toNumber(row.boosts),

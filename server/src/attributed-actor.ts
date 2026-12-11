@@ -25,7 +25,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 /** The document's `@context` with Mastodon's term definition appended. */
 function withAttributionContext(context: unknown): unknown[] {
-  const list = context === undefined ? [] : Array.isArray(context) ? context : [context]
+  const list: unknown[] = context === undefined ? [] : Array.isArray(context) ? context : [context]
   return [...list, ATTRIBUTION_DOMAINS_CONTEXT]
 }
 
@@ -67,17 +67,19 @@ export class AttributedPerson extends Person {
     if (domains.length === 0) return json
 
     if (options.format === 'expand') {
-      const [node] = json as JsonObject[]
-      if (node) node[ATTRIBUTION_DOMAINS_IRI] = domains.map((domain) => ({ '@value': domain }))
+      const node: unknown = Array.isArray(json) ? json[0] : undefined
+      if (isJsonObject(node)) {
+        node[ATTRIBUTION_DOMAINS_IRI] = domains.map((domain) => ({ '@value': domain }))
+      }
       return json
     }
-    const document = json as JsonObject
-    document.attributionDomains = [...domains]
+    if (!isJsonObject(json)) return json
+    json.attributionDomains = [...domains]
     // Embedded in an activity it has no context of its own; `ActorUpdate` adds the term there.
-    if (document['@context'] !== undefined) {
-      document['@context'] = withAttributionContext(document['@context'])
+    if (json['@context'] !== undefined) {
+      json['@context'] = withAttributionContext(json['@context'])
     }
-    return document
+    return json
   }
 }
 

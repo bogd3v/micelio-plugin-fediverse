@@ -1,5 +1,5 @@
 import type { Federation } from '@fedify/fedify'
-import { Article, Note, Object as ApObject } from '@fedify/fedify/vocab'
+import { Article, Note, type Object as ApObject } from '@fedify/fedify/vocab'
 
 import pkg from '../../../package.json'
 import {

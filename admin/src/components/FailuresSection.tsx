@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { useMessages } from '../messages'
 import { ActionRefused, usePost, useResource } from '../page-api'
-import { failureTitle, type Failure } from '../page-state'
+import { failuresSchema, failureTitle, retryResultSchema, type Failure } from '../page-state'
 import { MANAGE_PERMISSION } from '../permissions'
 import { problemMessageId } from '../state'
 import { Section } from './Section'
@@ -17,16 +17,14 @@ export function FailuresSection() {
   const { t, date } = useMessages()
   const { toggleNotification } = useNotification()
   const { allowedActions } = useRBAC({ manage: [MANAGE_PERMISSION] })
-  const { resource, reload } = useResource<{ failures: Failure[] }>('/failures')
+  const { resource, reload } = useResource('/failures', failuresSchema)
   const post = usePost()
   const [busy, setBusy] = useState<string | null>(null)
 
   async function retry(row: Failure) {
     setBusy(row.articleDocumentId)
     try {
-      const result = await post<{ activity: string; queued: number }>(
-        `/failures/${row.articleDocumentId}/retry`
-      )
+      const result = await post(`/failures/${row.articleDocumentId}/retry`, retryResultSchema)
       toggleNotification({
         type: 'success',
         message: t('fediverse.page.failures.retried', {

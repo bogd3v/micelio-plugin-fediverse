@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 
-import type { Core } from '@strapi/strapi'
+import type { MicelioHooks } from '@micelio/strapi-plugin-core/strapi-server'
+import type { Core, UID } from '@strapi/strapi'
+import { z } from 'zod'
 
 import type { Context } from '@fedify/fedify'
 import { PUBLIC_COLLECTION, type Activity } from '@fedify/fedify/vocab'
@@ -27,6 +29,7 @@ import {
 } from './federated-articles'
 import { listFollowers } from './followers'
 import { resolveSite } from './sites'
+import { isRecord, readAs } from '../utils/shape'
 import type { FederatedActivityType } from '../types/federated-articles'
 import type { FediverseContextData } from '../types/federation'
 
@@ -55,7 +58,7 @@ let hookUnsubscribers: Array<() => void> = []
  * from Strapi's public `URL`, so ids match the ones served over HTTP.
  */
 export function createContext(strapi: Core.Strapi): Context<FediverseContextData> {
-  const origin = strapi.config.get('server.url') as string
+  const origin = readAs(z.string(), strapi.config.get('server.url'), 'server.url')
   return getFederation(strapi).createContext(new URL(origin), { strapi })
 }
 
@@ -405,12 +408,10 @@ async function onRemoved(
  * `pluginOptions`. Its entries are published and unpublished only through the core's transitions,
  * which run the hooks this plugin listens to.
  */
-function hasEditorial(strapi: Core.Strapi, uid: string): boolean {
-  const options = (
-    strapi.contentType(uid as never) as
-      { pluginOptions?: { micelio?: { editorial?: unknown } } } | undefined
-  )?.pluginOptions
-  return options?.micelio?.editorial === true
+function hasEditorial(strapi: Core.Strapi, uid: UID.ContentType): boolean {
+  const options: unknown = strapi.contentType(uid)?.pluginOptions
+  const micelio = isRecord(options) ? options.micelio : undefined
+  return isRecord(micelio) && micelio.editorial === true
 }
 
 const PROFILE_FINGERPRINT_KEY = 'profileFingerprint'
@@ -473,7 +474,7 @@ async function sendProfileUpdate(strapi: Core.Strapi, site?: string): Promise<vo
     strapi,
     // `ActorUpdate`, not `Update`: Mastodon resets `attributionDomains` when the bare key is missing.
     new ActorUpdate({
-      id: new URL(`#profile-update/${Date.now()}`, actor.id!),
+      id: new URL(`#profile-update/${Date.now()}`, ctx.getActorUri(actorSite.identifier)),
       actor: actor.id,
       object: actor,
       to: PUBLIC_COLLECTION,
@@ -523,13 +524,13 @@ export async function syncProfileAtBoot(strapi: Core.Strapi): Promise<void> {
  * publish, as in `subscribe`.
  */
 export function subscribeHooks(strapi: Core.Strapi): void {
-  const hooks = strapi.plugin('micelio').service('hooks')
+  const hooks = strapi.plugin('micelio').service<MicelioHooks>('hooks')
   const guarded =
     (label: string, handler: (strapi: Core.Strapi, payload: EntryHookPayload) => Promise<void>) =>
     async (payload: EntryHookPayload): Promise<void> => {
       // The core fires these hooks only for a type made with `withEditorial`; checked here too, so
       // the one-trigger-per-type rule does not rest on that alone (see `subscribe`).
-      if (payload?.type !== ARTICLE_UID || !hasEditorial(strapi, payload.type)) return
+      if (payload?.type !== ARTICLE_UID || !hasEditorial(strapi, ARTICLE_UID)) return
       try {
         await handler(strapi, payload)
       } catch (error) {
@@ -575,7 +576,7 @@ export function unsubscribeHooks(): void {
 export function subscribe(strapi: Core.Strapi): void {
   const guarded =
     (
-      uid: string,
+      uid: UID.ContentType,
       label: string,
       handler: (strapi: Core.Strapi, event: EntryEvent) => Promise<void>,
       { withoutEditorial = false }: { withoutEditorial?: boolean } = {}

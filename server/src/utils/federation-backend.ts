@@ -3,32 +3,37 @@ import type { Core } from '@strapi/strapi'
 import { InProcessMessageQueue, MemoryKvStore } from '@fedify/fedify'
 import { PostgresKvStore, PostgresMessageQueue } from '@fedify/postgres'
 import postgres, { type Options, type PostgresType } from 'postgres'
+import { z } from 'zod'
 
 import type { FederationBackend } from '../types/federation'
 import { FEDIFY_POOL_CLOSE_TIMEOUT_SECONDS, FEDIFY_POOL_SIZE } from '../constants/queue'
+import { isRecord, readAs } from './shape'
 
-/** The part of Strapi's `database.connection` setting this module reads. */
-interface DatabaseSetting {
-  client?: string
-  connection?: {
-    connectionString?: string
-    host?: string
-    port?: number
-    database?: string
-    user?: string
-    password?: string
-    ssl?: boolean | Record<string, unknown>
-    schema?: string
-  }
+/**
+ * The part of Strapi's `database.connection.connection` setting this module reads. What it only
+ * hands on to the driver is left `unknown`: the driver reads it as Strapi's own driver does.
+ */
+const connectionSchema = z.object({
+  connectionString: z.string().nullish(),
+  host: z.unknown().optional(),
+  port: z.unknown().optional(),
+  database: z.unknown().optional(),
+  user: z.unknown().optional(),
+  password: z.unknown().optional(),
+  ssl: z.unknown().optional(),
+  schema: z.string().nullish(),
+})
+
+const POSTGRES_CLIENTS: unknown[] = ['postgres', 'pg']
+
+/** Whether `ssl` holds options. Unlike `isRecord`, an array counts: it asks for TLS too. */
+function holdsOptions(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
-const POSTGRES_CLIENTS = ['postgres', 'pg']
-
 /** Drops the options Strapi leaves `undefined`, which `postgres` would read as set. */
-function defined<T extends Record<string, unknown>>(options: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(options).filter(([, value]) => value !== undefined)
-  ) as Partial<T>
+function defined(options: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))
 }
 
 /**
@@ -39,7 +44,7 @@ function defined<T extends Record<string, unknown>>(options: T): Partial<T> {
  * be told explicitly or it would be weaker than Strapi's own connection.
  */
 function sslModeOf(
-  connectionString: string | undefined
+  connectionString: string | null | undefined
 ): Options<Record<string, PostgresType>>['ssl'] {
   let mode: string | null = null
   try {
@@ -60,7 +65,7 @@ function sslModeOf(
  * @internal Exported for tests.
  */
 export function postgresOptions(
-  connection: NonNullable<DatabaseSetting['connection']>
+  connection: z.infer<typeof connectionSchema>
 ): Options<Record<string, PostgresType>> {
   const { ssl } = connection
   const fromUrl = sslModeOf(connection.connectionString)
@@ -69,7 +74,7 @@ export function postgresOptions(
     // `CREATE TABLE IF NOT EXISTS` answers with a notice that the driver would print to the console.
     onnotice: () => {},
     ...(connection.schema ? { connection: { search_path: connection.schema } } : {}),
-    ...(ssl && typeof ssl === 'object'
+    ...(holdsOptions(ssl)
       ? {
           ssl: defined({
             rejectUnauthorized: ssl.rejectUnauthorized,
@@ -99,15 +104,9 @@ export function postgresOptions(
  * query. No variable selects the backend, so the operator interface is unchanged.
  */
 export function createFederationBackend(strapi: Core.Strapi): FederationBackend {
-  const setting = strapi.config.get('database.connection') as DatabaseSetting | undefined
-  const connection = setting?.connection
-  if (
-    setting?.client === null ||
-    setting?.client === undefined ||
-    !POSTGRES_CLIENTS.includes(setting.client) ||
-    connection === null ||
-    connection === undefined
-  ) {
+  const setting: unknown = strapi.config.get('database.connection')
+  const { client, connection: configured } = isRecord(setting) ? setting : {}
+  if (!POSTGRES_CLIENTS.includes(client) || configured === null || configured === undefined) {
     return {
       kind: 'memory',
       kv: new MemoryKvStore(),
@@ -116,6 +115,7 @@ export function createFederationBackend(strapi: Core.Strapi): FederationBackend 
     }
   }
 
+  const connection = readAs(connectionSchema, configured, 'database.connection')
   const options = postgresOptions(connection)
   const sql = connection.connectionString
     ? postgres(connection.connectionString, options)

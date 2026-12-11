@@ -1,25 +1,43 @@
 /** Pure logic of the federation panel: what to say about a state, free of React. */
 
+import { z } from 'zod'
+
 /** The federation state of one article, as `GET /fediverse-panel/articles/:documentId/federation` answers. */
-export interface ArticleFederation {
-  documentId: string
-  state: 'never' | 'created' | 'updated' | 'deleted' | 'failed'
-  lastActivityType: 'Create' | 'Update' | 'Delete' | null
-  lastActivityAt: string | null
-  createSentAt: string | null
-  attempts: number
-  lastError: string | null
-  counts: { likes: number; boosts: number; repliesApproved: number; repliesPending: number }
-  canFederate:
-    { allowed: true } | { allowed: false; code: 'locale-not-federated' | 'article-not-published' }
-}
+export const articleFederationSchema = z.object({
+  documentId: z.string(),
+  state: z.enum(['never', 'created', 'updated', 'deleted', 'failed']),
+  lastActivityType: z.enum(['Create', 'Update', 'Delete']).nullable(),
+  lastActivityAt: z.string().nullable(),
+  createSentAt: z.string().nullable(),
+  attempts: z.number(),
+  lastError: z.string().nullable(),
+  counts: z.object({
+    likes: z.number(),
+    boosts: z.number(),
+    repliesApproved: z.number(),
+    repliesPending: z.number(),
+  }),
+  canFederate: z.discriminatedUnion('allowed', [
+    z.object({ allowed: z.literal(true) }),
+    z.object({
+      allowed: z.literal(false),
+      code: z.enum(['locale-not-federated', 'article-not-published']),
+    }),
+  ]),
+})
+
+/** The federation state of one article, as the panel reads it. */
+export type ArticleFederation = z.infer<typeof articleFederationSchema>
 
 /** What `POST …/federate` answers. */
-export interface FederateResult {
-  activity: 'Create' | 'Update'
-  queued: number
-  skipped: number
-}
+export const federateResultSchema = z.object({
+  activity: z.enum(['Create', 'Update']),
+  queued: z.number(),
+  skipped: z.number(),
+})
+
+/** What `POST …/federate` answered. */
+export type FederateResult = z.infer<typeof federateResultSchema>
 
 /** The colour family of the status badge. */
 type Tone = 'neutral' | 'success' | 'danger'
@@ -113,6 +131,13 @@ export interface Problem {
 export type PanelResponse<T> =
   { ok: true; data: T } | { ok: false; status: number; problem: Problem | undefined }
 
+/** An error body of the routes, as far as the panel reads it. */
+const problemSchema = z.object({ code: z.string() })
+/** Strapi's own error envelope (an expired session, a rate limit, an uncaught error) has no `code`. */
+const envelopeSchema = z.object({ error: z.object({ status: z.number().min(400) }) })
+/** A refusal as the `POST` client hands it over: a problem detail, told apart by its `status`. */
+const refusalSchema = z.object({ status: z.number().min(400), code: z.unknown().optional() })
+
 /**
  * Reads a response of the panel routes from its status and body text.
  *
@@ -120,8 +145,15 @@ export type PanelResponse<T> =
  * The admin fetch client turns an error body without an `error` member, which is what a problem
  * detail is, into a bare `FetchError` that carries only the status. So the panel asks for the body
  * as text, accepts every status, and reads the body itself.
+ *
+ * @param schema - The shape of the answer: a success body without it is a failed request. Anything
+ * passes when omitted.
  */
-export function interpretResponse<T>(status: number, body: string): PanelResponse<T> {
+export function interpretResponse<T>(
+  status: number,
+  body: string,
+  schema: z.ZodType<T> = z.custom<T>()
+): PanelResponse<T> {
   let parsed: unknown
   try {
     parsed = JSON.parse(body)
@@ -129,9 +161,8 @@ export function interpretResponse<T>(status: number, body: string): PanelRespons
     // Koa's plain "Not Found" for a route that does not exist is not JSON.
     return { ok: false, status, problem: undefined }
   }
-  if (status >= 200 && status < 300) return { ok: true, data: parsed as T }
-  const code = (parsed as { code?: unknown } | null)?.code
-  return { ok: false, status, problem: typeof code === 'string' ? { code } : undefined }
+  if (status >= 200 && status < 300) return readData(parsed, schema, status)
+  return { ok: false, status, problem: problemSchema.safeParse(parsed).data }
 }
 
 /**
@@ -142,33 +173,27 @@ export function interpretResponse<T>(status: number, body: string): PanelRespons
  * returns only `{ data }`, with no status. With every status accepted, a refusal arrives as the
  * parsed problem detail, which tells itself apart by its `status` (an error) and `code`. A body
  * that is not JSON makes the client throw, which the caller treats as a refusal with no code.
+ *
+ * @param schema - The shape of the answer: a body without it is a failed request, with the status
+ * `0` since the client gave none. Anything passes when omitted.
  */
-export function interpretPostResponse<T>(data: unknown): PanelResponse<T> {
-  const body = data as { status?: unknown; code?: unknown; error?: { status?: unknown } } | null
-  // Strapi's own error envelope (an expired session, a rate limit, an uncaught error) has no `code`.
-  if (
-    body !== null &&
-    body !== undefined &&
-    typeof body === 'object' &&
-    typeof body.error?.status === 'number' &&
-    body.error.status >= 400
-  ) {
-    return { ok: false, status: body.error.status, problem: undefined }
+export function interpretPostResponse<T>(
+  data: unknown,
+  schema: z.ZodType<T> = z.custom<T>()
+): PanelResponse<T> {
+  const envelope = envelopeSchema.safeParse(data)
+  if (envelope.success) {
+    return { ok: false, status: envelope.data.error.status, problem: undefined }
   }
-  if (
-    body !== null &&
-    body !== undefined &&
-    typeof body === 'object' &&
-    typeof body.status === 'number' &&
-    body.status >= 400
-  ) {
+  const refusal = refusalSchema.safeParse(data)
+  if (refusal.success) {
     return {
       ok: false,
-      status: body.status,
-      problem: typeof body.code === 'string' ? { code: body.code } : undefined,
+      status: refusal.data.status,
+      problem: problemSchema.safeParse(data).data,
     }
   }
-  return { ok: true, data: data as T }
+  return readData(data, schema, 0)
 }
 
 /**
@@ -195,4 +220,9 @@ export function problemMessageId(code: string | undefined): string {
   return code !== null && code !== undefined && known.includes(code)
     ? `fediverse.panel.problem.${code}`
     : 'fediverse.panel.problem.unknown'
+}
+
+function readData<T>(data: unknown, schema: z.ZodType<T>, status: number): PanelResponse<T> {
+  const read = schema.safeParse(data)
+  return read.success ? { ok: true, data: read.data } : { ok: false, status, problem: undefined }
 }

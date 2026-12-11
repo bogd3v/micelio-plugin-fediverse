@@ -9,6 +9,14 @@ import { siteOfRequest } from '../services/sites'
 import type { FederateResult } from '../types/federation-panel'
 import { sendProblem } from '../utils/problem'
 
+/** Content Manager's `permission-checker` service, as far as the panel calls it. */
+interface PermissionCheckers {
+  create(options: { userAbility: Ability; model: string }): {
+    /** Whether the ability forbids the action: on the model, or on the given document. */
+    cannot: Record<'read' | 'publish', (document?: object) => boolean>
+  }
+}
+
 interface Context {
   /** Every route that reads it declares `:documentId`. */
   params: { documentId: string }
@@ -44,7 +52,7 @@ export default ({
     }
     const checker = strapi
       .plugin('content-manager')
-      .service('permission-checker')
+      .service<PermissionCheckers>('permission-checker')
       .create({ userAbility: ctx.state.userAbility, model: ARTICLE_UID })
     // As Content Manager does: the role first, so a role with no access learns nothing about
     // which ids exist; then the document, whose conditions (e.g. "is creator") need its relations.

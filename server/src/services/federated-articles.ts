@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { FEDERATED_ARTICLE_UID } from '../constants/uids'
 import type {
@@ -6,8 +7,10 @@ import type {
   FederatedArticleRow,
   FederatedArticleStatus,
 } from '../types/federated-articles'
+import { federatedArticleRowSchema } from '../schemas/federated-articles'
 import { describeDeliveryError } from '../utils/delivery-error'
 import { firstRow } from '../utils/first-row'
+import { readAs } from '../utils/shape'
 import { inSite, resolveSite, siteRowId } from './sites'
 
 /** Plugin store key that held the federated article ids before the content type. */
@@ -20,6 +23,14 @@ const STATUS_OF: Record<FederatedActivityType, FederatedArticleStatus> = {
   Update: 'updated',
   Delete: 'deleted',
 }
+
+const rowsSchema = z.array(federatedArticleRowSchema)
+const rowSchema = federatedArticleRowSchema.nullish()
+/** The `site` relation of a row; a value that is no `documentId` is dropped, not refused. */
+const siteOfRowsSchema = z.array(
+  z.object({ site: z.object({ documentId: z.unknown().optional() }).nullish() })
+)
+const articleIdRowsSchema = z.array(z.object({ articleDocumentId: z.string() }))
 
 // The article is referenced by documentId rather than a relation, as the
 // interactions are: articles are draft-and-publish and localized.
@@ -38,10 +49,11 @@ async function settleDuplicates(
   site: string,
   articleDocumentId: string
 ): Promise<FederatedArticleRow> {
-  const rows = (await query(strapi).findMany({
+  const found = await query(strapi).findMany({
     where: { ...inSite(site), articleDocumentId },
     orderBy: { id: 'asc' },
-  })) as FederatedArticleRow[]
+  })
+  const rows = readAs(rowsSchema, found, 'the rows of a federated article')
   for (const duplicate of rows.slice(1)) {
     await query(strapi).delete({ where: { documentId: duplicate.documentId } })
   }
@@ -54,10 +66,11 @@ export async function findFederatedArticle(
   articleDocumentId: string,
   site?: string
 ): Promise<FederatedArticleRow | null> {
-  return (await query(strapi).findOne({
+  const row: unknown = await query(strapi).findOne({
     where: { ...inSite(await resolveSite(strapi, site)), articleDocumentId },
     orderBy: { id: 'asc' },
-  })) as FederatedArticleRow | null
+  })
+  return readAs(rowSchema, row, 'a federated article row') ?? null
 }
 
 /**
@@ -75,11 +88,11 @@ export async function findFirstPublished(
   if (articleDocumentIds.length === 0 || !strapi.db.metadata.has(FEDERATED_ARTICLE_UID))
     return first
   const site = await resolveSite(strapi, siteId)
-  const rows = (await query(strapi).findMany({
+  const rows = await query(strapi).findMany({
     where: { ...inSite(site), articleDocumentId: { $in: articleDocumentIds } },
     orderBy: { id: 'asc' },
-  })) as FederatedArticleRow[]
-  for (const row of rows) {
+  })
+  for (const row of readAs(rowsSchema, rows, 'the first publications')) {
     // Duplicate rows are possible (risk 8): the oldest wins, as everywhere else.
     if (row.status === 'deleted' || !row.createSentAt || first.has(row.articleDocumentId)) continue
     first.set(row.articleDocumentId, new Date(row.createSentAt).toISOString())
@@ -93,11 +106,12 @@ export async function listFailedRows(
   limit: number,
   site?: string
 ): Promise<FederatedArticleRow[]> {
-  return (await query(strapi).findMany({
+  const rows = await query(strapi).findMany({
     where: { ...inSite(await resolveSite(strapi, site)), status: 'failed' },
     orderBy: { lastActivityAt: 'desc' },
     limit,
-  })) as FederatedArticleRow[]
+  })
+  return readAs(rowsSchema, rows, 'the failed rows')
 }
 
 /**
@@ -123,10 +137,11 @@ export async function findFederatedSites(
   strapi: Core.Strapi,
   articleDocumentId: string
 ): Promise<string[]> {
-  const rows = (await query(strapi).findMany({
+  const found = await query(strapi).findMany({
     where: { articleDocumentId },
     populate: { site: { select: ['documentId'] } },
-  })) as Array<{ site?: { documentId?: string } | null }>
+  })
+  const rows = readAs(siteOfRowsSchema, found, 'the sites of a federated article')
   const sites = rows.map((row) => row.site?.documentId)
   return [...new Set(sites.filter((site): site is string => typeof site === 'string'))]
 }
@@ -137,10 +152,11 @@ export async function isFederated(
   articleDocumentId: string,
   site?: string
 ): Promise<boolean> {
-  const row = (await query(strapi).findOne({
+  const found: unknown = await query(strapi).findOne({
     where: { ...inSite(await resolveSite(strapi, site)), articleDocumentId },
     orderBy: { id: 'asc' },
-  })) as FederatedArticleRow | null
+  })
+  const row = readAs(rowSchema, found, 'the state of a federated article')
   // A failed delivery still counts: the article may have reached some followers.
   return row !== null && row !== undefined && row.status !== 'deleted'
 }
@@ -179,10 +195,11 @@ export async function recordSend(
     lastError: null,
   }
 
-  const existing = (await query(strapi).findOne({
+  const found: unknown = await query(strapi).findOne({
     where: { ...inSite(site), articleDocumentId },
     orderBy: { id: 'asc' },
-  })) as FederatedArticleRow | null
+  })
+  const existing = readAs(rowSchema, found, 'the row of an activity to send')
   if (existing) {
     await query(strapi).update({
       where: { id: existing.id },
@@ -191,14 +208,15 @@ export async function recordSend(
     return now
   }
 
-  const created = (await query(strapi).create({
+  const inserted: unknown = await query(strapi).create({
     data: {
       articleDocumentId,
       createSentAt: type === 'Create' ? createSentAt : null,
       site: await siteRowId(strapi, site),
       ...data,
     },
-  })) as FederatedArticleRow
+  })
+  const created = readAs(federatedArticleRowSchema, inserted, 'a created federated article')
   const oldest = await settleDuplicates(strapi, site, articleDocumentId)
   if (oldest.id !== created.id) {
     await query(strapi).update({ where: { id: oldest.id }, data })
@@ -253,10 +271,11 @@ export async function recordDeliveryFailure(
   { attempts, abandoned, error }: { attempts: number; abandoned: boolean; error: unknown },
   site?: string
 ): Promise<void> {
-  const row = (await query(strapi).findOne({
+  const found: unknown = await query(strapi).findOne({
     where: { ...inSite(await resolveSite(strapi, site)), articleDocumentId },
     orderBy: { id: 'asc' },
-  })) as FederatedArticleRow | null
+  })
+  const row = readAs(rowSchema, found, 'the row of a failed delivery')
   if (row === null || row === undefined || row.lastActivityType !== type) return
   await query(strapi).update({
     where: { id: row.id },
@@ -296,12 +315,11 @@ export async function migrateFederatedArticles(
   let created = 0
   for (let start = 0; start < ids.length; start += MIGRATION_CHUNK) {
     const chunk = ids.slice(start, start + MIGRATION_CHUNK)
+    const rows = await query(strapi).findMany({
+      where: { articleDocumentId: { $in: chunk } },
+    })
     const known = new Set(
-      (
-        (await query(strapi).findMany({
-          where: { articleDocumentId: { $in: chunk } },
-        })) as FederatedArticleRow[]
-      ).map((row) => row.articleDocumentId)
+      readAs(articleIdRowsSchema, rows, 'the migrated rows').map((row) => row.articleDocumentId)
     )
     for (const articleDocumentId of chunk.filter((id) => !known.has(id))) {
       await query(strapi).create({

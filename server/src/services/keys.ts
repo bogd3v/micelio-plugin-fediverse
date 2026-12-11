@@ -1,6 +1,7 @@
 import type { Core } from '@strapi/strapi'
 
 import { generateCryptoKeyPair, importJwk } from '@fedify/fedify'
+import { z } from 'zod'
 
 import { SITE_UID } from '../constants/uids'
 import {
@@ -9,6 +10,7 @@ import {
   isEncryptedEnvelope,
   type EncryptedEnvelope,
 } from '../utils/key-encryption'
+import { isRecord, readAs } from '../utils/shape'
 import { resolveSite } from './sites'
 
 type PluginStore = Awaited<ReturnType<Core.Strapi['store']>>
@@ -51,15 +53,15 @@ interface ActorKeyPairResult {
  */
 const NEW_KEY_ALGORITHM = 'RSASSA-PKCS1-v1_5'
 
+const siteRefsSchema = z.array(z.object({ documentId: z.string() }))
+
 function isStoredKeyPairs(value: unknown): value is StoredKeyPair[] {
   return (
     Array.isArray(value) &&
     value.length > 0 &&
     value.every(
-      (entry) =>
-        entry !== null &&
-        entry !== undefined &&
-        typeof entry === 'object' &&
+      (entry: unknown) =>
+        isRecord(entry) &&
         typeof entry.name === 'string' &&
         entry.publicJwk !== null &&
         entry.publicJwk !== undefined &&
@@ -87,6 +89,23 @@ async function importStoredJwk(jwk: JsonWebKey, type: 'public' | 'private'): Pro
       : jwk,
     type
   )
+}
+
+/** Whether a value is a key in JWK form, as far as the import needs it: it names its `kty`. */
+function isJsonWebKey(value: unknown): value is JsonWebKey {
+  return isRecord(value) && typeof value.kty === 'string'
+}
+
+/**
+ * The private JWK inside an envelope.
+ *
+ * @throws `ActorKeyDecryptionError` when it cannot be decrypted, `TypeError` when what it holds is
+ * no JWK.
+ */
+function openPrivateJwk(envelope: EncryptedEnvelope, key: string | null): JsonWebKey {
+  const jwk: unknown = JSON.parse(decryptText(envelope, key))
+  if (!isJsonWebKey(jwk)) throw new TypeError('[fediverse] the decrypted actor key is not a JWK')
+  return jwk
 }
 
 async function getStore(strapi: Core.Strapi): Promise<PluginStore> {
@@ -147,9 +166,8 @@ async function sealEntry(strapi: Core.Strapi, store: PluginStore, key: string): 
  */
 export async function encryptStoredActorKeys(strapi: Core.Strapi): Promise<void> {
   const store = await getStore(strapi)
-  const sites = (await strapi.db.query(SITE_UID).findMany({ select: ['documentId'] })) as Array<{
-    documentId: string
-  }>
+  const found = await strapi.db.query(SITE_UID).findMany({ select: ['documentId'] })
+  const sites = readAs(siteRefsSchema, found, 'the sites')
   const keys = [LEGACY_STORE_KEY, ...new Set(sites.map((row) => storeKey(row.documentId)))]
   let rewritten = 0
   for (const key of keys) {
@@ -190,7 +208,7 @@ export async function getActorKeyPairs(
         publicKey: await importStoredJwk(entry.publicJwk, 'public'),
         privateKey: await importStoredJwk(
           isEncryptedEnvelope(entry.privateJwk)
-            ? (JSON.parse(decryptText(entry.privateJwk, key)) as JsonWebKey)
+            ? openPrivateJwk(entry.privateJwk, key)
             : entry.privateJwk,
           'private'
         ),
@@ -241,7 +259,7 @@ export async function verifyStoredActorKey(
     await importStoredJwk(entry.publicJwk, 'public')
     await importStoredJwk(
       isEncryptedEnvelope(entry.privateJwk)
-        ? (JSON.parse(decryptText(entry.privateJwk, key)) as JsonWebKey)
+        ? openPrivateJwk(entry.privateJwk, key)
         : entry.privateJwk,
       'private'
     )

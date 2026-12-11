@@ -213,7 +213,7 @@ describe('ObservedMessageQueue', () => {
 
 describe('postgresOptions', () => {
   const options = (connectionString: string, ssl?: unknown) =>
-    postgresOptions({ connectionString, ssl: ssl as never }).ssl
+    postgresOptions({ connectionString, ssl }).ssl
 
   it('verifies the server certificate for the sslmodes that pg verifies', () => {
     for (const mode of ['require', 'prefer', 'verify-ca', 'verify-full']) {

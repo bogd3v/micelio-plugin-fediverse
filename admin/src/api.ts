@@ -2,7 +2,9 @@ import { useFetchClient } from '@strapi/strapi/admin'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
+  articleFederationSchema,
   classifyFailure,
+  federateResultSchema,
   interpretPostResponse,
   interpretResponse,
   type ArticleFederation,
@@ -77,7 +79,11 @@ export function useArticleFederation(
           `${ROUTE_PREFIX}/${documentId}/federation`,
           { params: { locale }, ...AS_TEXT }
         )
-        const result = interpretResponse<ArticleFederation>(response.status ?? 0, response.data)
+        const result = interpretResponse(
+          response.status ?? 0,
+          response.data,
+          articleFederationSchema
+        )
         if (!current) return
         setData(
           result.ok
@@ -103,7 +109,7 @@ export function useArticleFederation(
         {},
         { params: { locale }, validateStatus: () => true }
       )
-      const result = interpretPostResponse<FederateResult>(response.data)
+      const result = interpretPostResponse(response.data, federateResultSchema)
       if (!result.ok) throw new FederateRefused(result.problem?.code)
       return result.data
     } catch (error) {

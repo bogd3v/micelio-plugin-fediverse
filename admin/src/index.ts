@@ -20,6 +20,14 @@ interface MicelioApis {
   registerPage: (id: string, loader: () => Promise<{ default: React.ComponentType }>) => void
 }
 
+/** What the Content Manager offers to a sibling's admin. */
+type ContentManagerApis = ContentManagerPlugin['config']['apis']
+
+/** Whether a plugin's `apis` has the function `name`, one of the `Apis` it is known to offer. */
+function offers<Apis>(apis: unknown, name: keyof Apis & string): apis is Apis {
+  return typeof apis === 'object' && apis !== null && typeof Reflect.get(apis, name) === 'function'
+}
+
 /**
  * The plugin's admin entry, the package's `./strapi-admin` export.
  *
@@ -41,12 +49,15 @@ const plugin = {
    * server's `registerAdminPage`) and the federation panel to the side column of the article.
    */
   bootstrap(app: PluginLookup): void {
-    const micelio = app.getPlugin('micelio')?.apis as Partial<MicelioApis> | undefined
-    micelio?.registerPage?.(PLUGIN_ID, () => import('./pages/FediversePage'))
+    const micelio = app.getPlugin('micelio')?.apis
+    if (offers<MicelioApis>(micelio, 'registerPage')) {
+      micelio.registerPage(PLUGIN_ID, () => import('./pages/FediversePage'))
+    }
 
-    const contentManager = app.getPlugin('content-manager')?.apis as
-      Partial<ContentManagerPlugin['config']['apis']> | undefined
-    contentManager?.addEditViewSidePanel?.([FederationPanel])
+    const contentManager = app.getPlugin('content-manager')?.apis
+    if (offers<ContentManagerApis>(contentManager, 'addEditViewSidePanel')) {
+      contentManager.addEditViewSidePanel([FederationPanel])
+    }
   },
 
   async registerTrads({

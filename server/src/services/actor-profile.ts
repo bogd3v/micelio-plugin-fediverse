@@ -1,42 +1,52 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { ACTOR_IDENTIFIER } from '../constants/actor'
 import { SECTION_ATTRIBUTE } from '../constants/site-actor'
 import { GLOBAL_UID, SITE_UID } from '../constants/uids'
 import type { ActorProfile } from '../types/actor-profile'
+import { actorSectionSchema } from '../schemas/site'
 import { frontendBaseUrl } from '../utils/frontend-url'
+import { readAs } from '../utils/shape'
 
 const DEFAULT_NAME = 'Micelio'
 // Micelio's own code, not the site's: every instance runs it.
 const DEFAULT_SOURCE_URL = 'https://github.com/bogd3v/micelio-cms'
 
-interface Media {
-  url?: string | null
-}
+const mediaSchema = z.object({ url: z.string().nullish() }).nullish()
 
-interface GlobalSettings {
-  siteName?: string | null
-  siteDescription?: string | null
-  favicon?: Media | null
-}
+const globalSettingsSchema = z
+  .object({
+    siteName: z.string().nullish(),
+    siteDescription: z.string().nullish(),
+    favicon: mediaSchema,
+  })
+  .nullish()
 
 /** The `fediverse` component of the default site (`site.fediverse`). */
-interface FediverseSettings {
-  username?: string | null
-  displayName?: string | null
-  summary?: string | null
-  header?: Media | null
-  discoverable?: boolean | null
-  sourceUrl?: string | null
-}
+const fediverseSettingsSchema = z
+  .object({
+    username: z.string().nullish(),
+    displayName: z.string().nullish(),
+    summary: z.string().nullish(),
+    header: mediaSchema,
+    discoverable: z.boolean().nullish(),
+    sourceUrl: z.string().nullish(),
+  })
+  .nullish()
 
-interface SiteSettings {
-  documentId?: string
-  hosts?: unknown
-  name?: string | null
-  description?: string | null
-  fediverse?: FediverseSettings | null
-}
+const siteSettingsSchema = z.object({
+  documentId: z.string().optional(),
+  isDefault: z.boolean().nullish(),
+  hosts: z.unknown().optional(),
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  fediverse: fediverseSettingsSchema,
+  [SECTION_ATTRIBUTE]: actorSectionSchema,
+})
+
+type GlobalSettings = z.infer<typeof globalSettingsSchema>
+type SiteSettings = z.infer<typeof siteSettingsSchema>
 
 function absoluteUrl(url: string | null | undefined, baseUrl: string): string | null {
   if (!url) return null
@@ -81,14 +91,12 @@ async function loadSite(strapi: Core.Strapi, site?: string): Promise<LoadedSite 
     [SECTION_ATTRIBUTE]: true,
   }
   try {
-    const row = (
-      site
-        ? await strapi.documents(SITE_UID).findOne({ documentId: site, populate })
-        : await strapi.documents(SITE_UID).findFirst({ filters: { isDefault: true }, populate })
-    ) as (SiteSettings & { isDefault?: boolean | null }) | null
+    const found: unknown = site
+      ? await strapi.documents(SITE_UID).findOne({ documentId: site, populate })
+      : await strapi.documents(SITE_UID).findFirst({ filters: { isDefault: true }, populate })
+    const row = readAs(siteSettingsSchema.nullish(), found, 'the site of the actor profile')
     if (row === null || row === undefined) return null
-    const section = (row as Record<string, unknown>)[SECTION_ATTRIBUTE] as
-      { identifier?: string | null } | null | undefined
+    const section = row[SECTION_ATTRIBUTE]
     const identifier = firstFilled(section?.identifier) ?? (row.isDefault ? ACTOR_IDENTIFIER : '')
     return { settings: row, identifier }
   } catch (error) {
@@ -150,9 +158,10 @@ export async function getActorProfile(
   let globalSettings: GlobalSettings | null = null
 
   try {
-    globalSettings = (await strapi.documents(GLOBAL_UID).findFirst({
+    const found: unknown = await strapi.documents(GLOBAL_UID).findFirst({
       populate: { favicon: true },
-    })) as GlobalSettings | null
+    })
+    globalSettings = readAs(globalSettingsSchema, found, 'the global settings')
   } catch (error) {
     strapi.log.warn('[fediverse] failed to load global settings for actor profile', { error })
   }
@@ -171,7 +180,7 @@ export async function getActorProfile(
     siteSettings?.description
   )
   const sourceUrl = firstFilled(fediverse?.sourceUrl) ?? DEFAULT_SOURCE_URL
-  const hosts = Array.isArray(siteSettings?.hosts) ? (siteSettings.hosts as unknown[]) : []
+  const hosts: unknown[] = Array.isArray(siteSettings?.hosts) ? siteSettings.hosts : []
 
   return {
     username: resolveUsername(siteSettings, loaded?.identifier ?? ''),

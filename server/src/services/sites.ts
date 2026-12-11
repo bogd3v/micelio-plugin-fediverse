@@ -1,6 +1,15 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { SITE_UID } from '../constants/uids'
+import { readAs } from '../utils/shape'
+
+const siteRefSchema = z.object({ documentId: z.string() }).nullish()
+const rowIdSchema = z.object({ id: z.number() }).nullish()
+/** What the core's route middleware leaves in `ctx.state`. */
+const scopedStateSchema = z.object({
+  micelio: z.object({ site: z.object({ documentId: z.string() }) }),
+})
 
 /** The `where` fragment that limits a query of a site-scoped type to one site's rows. */
 export function inSite(site: string): { site: { documentId: string } } {
@@ -14,10 +23,11 @@ export function inSite(site: string): { site: { documentId: string } } {
  * @throws `Error` when no site exists yet. After the boot there is always one: the core creates it.
  */
 async function defaultSite(strapi: Core.Strapi): Promise<string> {
-  const row = (await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { isDefault: true },
     select: ['documentId'],
-  })) as { documentId: string } | null
+  })
+  const row = readAs(siteRefSchema, found, 'the default site')
   if (row === null || row === undefined) throw new Error('[fediverse] there is no default site yet')
   return row.documentId
 }
@@ -42,16 +52,16 @@ export async function siteOfRequest(
   strapi: Core.Strapi,
   ctx: { state?: unknown; query?: Record<string, unknown> }
 ): Promise<string | null> {
-  const scoped = (ctx.state as { micelio?: { site?: { documentId?: string } } } | undefined)
-    ?.micelio?.site?.documentId
-  if (typeof scoped === 'string') return scoped
+  const scoped = scopedStateSchema.safeParse(ctx.state)
+  if (scoped.success) return scoped.data.micelio.site.documentId
   const slug = ctx.query?.site
   if (slug === undefined) return defaultSite(strapi)
   if (typeof slug !== 'string') return null
-  const row = (await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { slug },
     select: ['documentId'],
-  })) as { documentId: string } | null
+  })
+  const row = readAs(siteRefSchema, found, 'the site of a slug')
   return row?.documentId ?? null
 }
 
@@ -62,11 +72,12 @@ export async function siteOfRequest(
  * @throws `Error` when the site does not exist.
  */
 export async function siteRowId(strapi: Core.Strapi, site: string): Promise<number> {
-  const row = (await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { documentId: site },
     select: ['id'],
     orderBy: { id: 'asc' },
-  })) as { id: number } | null
+  })
+  const row = readAs(rowIdSchema, found, 'a row of a site')
   if (row === null || row === undefined) throw new Error('[fediverse] the site does not exist')
   return row.id
 }

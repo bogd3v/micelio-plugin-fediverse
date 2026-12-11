@@ -1,10 +1,6 @@
 /** What the plugin learns about the delivery of one queued activity to one inbox. */
 
-import type { RetryPolicy } from '@fedify/fedify'
 import type { Activity } from '@fedify/fedify/vocab'
-
-/** The retry policy's answer: the delay before the next attempt, or `null` when it gives up. */
-type RetryDelay = ReturnType<RetryPolicy>
 
 /** An outbox message as the plugin reads it: the fields that identify the delivery. */
 export interface OutboxMessageSummary {
@@ -28,8 +24,11 @@ export interface DeliveryObservation {
   message: OutboxMessageSummary
   /** The last attempt failed with this error (`onOutboxError`). */
   failure?: { error: Error; activity: Activity | null }
-  /** What the retry policy answered after the failure. */
-  retry?: RetryDelay
+  /**
+   * What the retry policy answered after the failure: the delay before the next attempt, or `null`
+   * when it gives up.
+   */
+  retry?: unknown
   /** Fedify gave up: the inbox answered a permanent status, or a held activity expired. */
   permanent?: { reason: 'http' | 'circuit-breaker-ttl'; error: Error }
 }

@@ -1,7 +1,8 @@
 import type { Core } from '@strapi/strapi'
 
 import { getFederationBackendKind, getFederationKv } from '../federation'
-import type { Diagnostic, DiagnosticFailure } from '../types/plugin-page'
+import type { Diagnostic, DiagnosticFailure, SiteCheckId } from '../types/plugin-page'
+import { isRecord } from '../utils/shape'
 import { ActorKeyDecryptionError } from '../utils/key-encryption'
 import { publicOrigin } from '../utils/public-origin'
 import { countFollowers } from './followers'
@@ -17,20 +18,23 @@ const WEBFINGER_MAX_BYTES = 64 * 1024
 /** How long the WebFinger self-check waits for the CMS's own public address. */
 const WEBFINGER_TIMEOUT_MS = 5000
 
-const ok = (id: Diagnostic['id'], value: Diagnostic['value'] = null): Diagnostic => ({
+const ok = <Id extends Diagnostic['id']>(
+  id: Id,
+  value: Diagnostic['value'] = null
+): Diagnostic<Id> => ({
   id,
   ok: true,
   code: null,
   value,
 })
-const failed = (id: Diagnostic['id'], code: DiagnosticFailure): Diagnostic => ({
+const failed = <Id extends Diagnostic['id']>(id: Id, code: DiagnosticFailure): Diagnostic<Id> => ({
   id,
   ok: false,
   code,
   value: null,
 })
 
-function checkPublicUrl(origin: string | undefined): Diagnostic {
+function checkPublicUrl(origin: string | undefined): Diagnostic<'public-url'> {
   if (origin === null || origin === undefined) return failed('public-url', 'url-missing')
   return origin.startsWith('https://')
     ? ok('public-url', origin)
@@ -41,7 +45,7 @@ function checkPublicUrl(origin: string | undefined): Diagnostic {
  * Checks the stored actor key without changing anything: a read route must not create the actor's
  * identity or rewrite its key. Only the error's class decides the code, never its message.
  */
-async function checkActorKey(strapi: Core.Strapi, site?: string): Promise<Diagnostic> {
+async function checkActorKey(strapi: Core.Strapi, site?: string): Promise<Diagnostic<'actor-key'>> {
   try {
     return (await verifyStoredActorKey(strapi, site)) === 'ok'
       ? ok('actor-key')
@@ -65,7 +69,7 @@ async function checkWebFinger(
   strapi: Core.Strapi,
   origin: string | undefined,
   siteId?: string
-): Promise<Diagnostic> {
+): Promise<Diagnostic<'webfinger'>> {
   if (origin === null || origin === undefined) return failed('webfinger', 'webfinger-skipped')
   const site = siteId ? await actorSiteOf(strapi, siteId) : await defaultActorSite(strapi)
   const host = handleHostOf(site ?? { hosts: [] }, origin)
@@ -94,8 +98,8 @@ async function checkWebFinger(
     return failed('webfinger', 'webfinger-wrong-subject')
   }
   try {
-    const body = (await response.json()) as { subject?: unknown }
-    return body.subject === subject
+    const body: unknown = await response.json()
+    return isRecord(body) && body.subject === subject
       ? ok('webfinger')
       : failed('webfinger', 'webfinger-wrong-subject')
   } catch {
@@ -152,7 +156,10 @@ export async function runDiagnostics(strapi: Core.Strapi, site?: string): Promis
  *
  * @param site - The `documentId` of the site.
  */
-export async function runSiteChecks(strapi: Core.Strapi, site: string): Promise<Diagnostic[]> {
+export async function runSiteChecks(
+  strapi: Core.Strapi,
+  site: string
+): Promise<Diagnostic<SiteCheckId>[]> {
   const origin = publicOrigin()
   const [actorKey, webfinger] = await Promise.all([
     checkActorKey(strapi, site),

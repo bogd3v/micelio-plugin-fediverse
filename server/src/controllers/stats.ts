@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { findPublishedArticle } from '../services/articles'
 import { isConfiguredLocale } from '../utils/configured-locale'
@@ -30,7 +31,8 @@ interface Context {
 }
 
 function positiveInt(value: unknown, fallback: number): number {
-  const parsed = Number.parseInt(String(value ?? ''), 10)
+  // `?page=1&page=2` arrives as a list, which reads as its text: the first number counts.
+  const parsed = Number.parseInt(z.coerce.string().parse(value ?? ''), 10)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 

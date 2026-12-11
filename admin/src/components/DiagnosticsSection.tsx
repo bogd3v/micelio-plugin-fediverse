@@ -2,13 +2,13 @@ import { Badge, Flex, Typography } from '@strapi/design-system'
 
 import { useMessages } from '../messages'
 import { useResource } from '../page-api'
-import { checkLabelId, checkValue, fixMessageId, type Check } from '../page-state'
+import { checkLabelId, checksSchema, checkValue, fixMessageId } from '../page-state'
 import { Section } from './Section'
 
 /** The checks that say whether federation can work, each with the fix text when it fails. */
 export function DiagnosticsSection() {
   const { t } = useMessages()
-  const { resource, reload } = useResource<{ checks: Check[] }>('/diagnostics')
+  const { resource, reload } = useResource('/diagnostics', checksSchema)
 
   return (
     <Section title={t('fediverse.page.diagnostics.title')} resource={resource} retry={reload}>

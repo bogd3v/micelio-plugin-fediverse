@@ -1,10 +1,16 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
 import { INTERACTION_UID } from '../constants/uids'
 import type { InteractionInput, InteractionType } from '../types/interactions'
 import { firstRow } from '../utils/first-row'
+import { readAs } from '../utils/shape'
 import { listFollowers } from './followers'
 import { inSite, resolveSite, siteRowId } from './sites'
+
+const rowSchema = z.object({ id: z.number(), documentId: z.string() })
+const rowsSchema = z.array(rowSchema)
+const existingSchema = z.object({ documentId: z.string() }).nullish()
 
 // The article is referenced by documentId rather than a relation: articles are
 // draft-and-publish + localized, so a relation would point at one specific
@@ -40,7 +46,7 @@ export async function recordInteraction(
     return 'exists'
   }
 
-  const created = (await query(strapi).create({
+  const inserted: unknown = await query(strapi).create({
     data: {
       type: input.type,
       actorId: input.actorId,
@@ -49,15 +55,17 @@ export async function recordInteraction(
       interactionKey: key,
       site: await siteRowId(strapi, site),
     },
-  })) as { id: number; documentId: string }
+  })
+  const created = readAs(rowSchema, inserted, 'a created interaction')
 
   // Keep the oldest row and drop every other one, not just our own: on
   // Postgres a lower id can commit after a higher one, so each writer must
   // also clean up rows it didn't insert for the set to converge to one.
-  const rows = (await query(strapi).findMany({
+  const found = await query(strapi).findMany({
     where: { ...inSite(site), interactionKey: key },
     orderBy: { id: 'asc' },
-  })) as Array<{ id: number; documentId: string }>
+  })
+  const rows = readAs(rowsSchema, found, 'the rows of an interaction')
   for (const duplicate of rows.slice(1)) {
     await query(strapi).delete({ where: { documentId: duplicate.documentId } })
   }
@@ -77,9 +85,10 @@ export async function removeInteraction(
 ): Promise<boolean> {
   const site = await resolveSite(strapi, siteId)
   const key = interactionKey(input.type, input.actorId, input.articleDocumentId)
-  const existing = (await query(strapi).findOne({
+  const found: unknown = await query(strapi).findOne({
     where: { ...inSite(site), interactionKey: key },
-  })) as { documentId: string } | null
+  })
+  const existing = readAs(existingSchema, found, 'the interaction to remove')
   if (!existing) return false
 
   await query(strapi).delete({ where: { documentId: existing.documentId } })

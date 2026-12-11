@@ -47,6 +47,15 @@ import { answerSiteWebFinger } from './federation/webfinger'
 /** When a dropped, undecryptable queued delivery was last logged. */
 const lastUnreadableLog = new Map<string, number>()
 
+/** A host or a test sets these in the configuration; a function is all that can be checked. */
+function isRetryPolicy(value: unknown): value is RetryPolicy {
+  return typeof value === 'function'
+}
+
+function isRequestGuard(value: unknown): value is RequestGuard {
+  return typeof value === 'function'
+}
+
 /** Mastodon renders a PropertyValue's value as HTML, so the URL becomes a link. */
 function profileField(field: ActorProfileField): PropertyValue {
   const href = escapeHtml(field.url)
@@ -131,7 +140,8 @@ function createFediverseFederation(setup: FederationSetup): Federation<Fediverse
     manuallyStartQueue: true,
     ...(origin ? { origin } : {}),
     outboxRetryPolicy: (context) => {
-      const delay = (setup.retryPolicy?.() ?? defaultRetryPolicy)(context)
+      // Fedify types the delay with a global `Temporal` the compiler does not have, so as `any`.
+      const delay: unknown = (setup.retryPolicy?.() ?? defaultRetryPolicy)(context)
       const observation = currentObservation()
       if (observation) observation.retry = delay
       return delay
@@ -196,7 +206,7 @@ function handleOf(strapi: Core.Strapi): FederationHandle {
         },
         retryPolicy: () => {
           const policy: unknown = strapi.config.get('plugin::fediverse.outboxRetryPolicy')
-          return typeof policy === 'function' ? (policy as RetryPolicy) : undefined
+          return isRetryPolicy(policy) ? policy : undefined
         },
       }),
     }
@@ -286,8 +296,8 @@ export function mountFediverseMiddleware(
    * missing guard, or one that fails, never blocks federation (fail open).
    */
   async function guardHandled(ctx: KoaContext): Promise<boolean> {
-    const guard = strapi.config.get('plugin::fediverse.requestGuard') as RequestGuard | undefined
-    if (typeof guard !== 'function') return false
+    const guard: unknown = strapi.config.get('plugin::fediverse.requestGuard')
+    if (!isRequestGuard(guard)) return false
     try {
       return (await guard(ctx, requestGuardKind(ctx.method, routedPath(ctx)))) === true
     } catch {

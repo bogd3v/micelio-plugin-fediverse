@@ -1,7 +1,7 @@
 import type { Core } from '@strapi/strapi'
+import { z } from 'zod'
 
-import type { Actor } from '@fedify/fedify/vocab'
-import { Note } from '@fedify/fedify/vocab'
+import { isActor, Note } from '@fedify/fedify/vocab'
 
 import { COMMENT_UID } from '../constants/uids'
 import { defaultIdentifier } from './actor-sites'
@@ -13,6 +13,7 @@ import {
   resolveReplyTarget,
 } from './reply-notes'
 import { createContext, describeFanOut, sendToFollowers, type ExtraRecipient } from './publisher'
+import { readAs } from '../utils/shape'
 
 /** Fields of a comment whose change can show or hide a reply. */
 const VISIBILITY_FIELDS = ['removed', 'blocked', 'blockedThread', 'approvalStatus']
@@ -20,6 +21,8 @@ const VISIBILITY_FIELDS = ['removed', 'blocked', 'blockedThread', 'approvalStatu
 const OWN_FIELDS = ['fediverseNoteUri', 'fediverseNoteRetracted']
 /** Most replies re-examined after a write that names no comment (`updateMany`). */
 const SWEEP_LIMIT = 500
+
+const rowIdsSchema = z.array(z.object({ id: z.number() }))
 
 interface LifecycleEvent {
   params?: { data?: Record<string, unknown>; where?: Record<string, unknown> }
@@ -54,7 +57,8 @@ async function authorRecipient(
   const documentLoader = await ctx.getDocumentLoader({
     identifier: await defaultIdentifier(strapi),
   })
-  const actor = (await ctx.lookupObject(target.remoteAuthorId, { documentLoader })) as Actor | null
+  const found = await ctx.lookupObject(target.remoteAuthorId, { documentLoader })
+  const actor = isActor(found) ? found : null
   if (
     actor?.id === null ||
     actor?.id === undefined ||
@@ -166,11 +170,12 @@ function inBackground(strapi: Core.Strapi, work: () => Promise<void>): void {
 
 /** Examines again every reply that was federated: a write that names no comment may have hidden some. */
 async function sweep(strapi: Core.Strapi): Promise<void> {
-  const rows = (await strapi.db.query(COMMENT_UID).findMany({
+  const found = await strapi.db.query(COMMENT_UID).findMany({
     where: { fediverseNoteUri: { $notNull: true } },
     select: ['id'],
     limit: SWEEP_LIMIT,
-  })) as Array<{ id: number }>
+  })
+  const rows = readAs(rowIdsSchema, found, 'the federated replies')
   for (const row of rows) await inTurn(row.id, () => syncReply(strapi, row.id, false))
 }
 
@@ -183,11 +188,12 @@ async function retractBeforeDelete(
   where: Record<string, unknown> | undefined
 ): Promise<void> {
   if (where === null || where === undefined) return
-  const rows = (await strapi.db.query(COMMENT_UID).findMany({
+  const found = await strapi.db.query(COMMENT_UID).findMany({
     where: { $and: [where, { fediverseNoteUri: { $notNull: true } }] },
     select: ['id'],
     limit: SWEEP_LIMIT,
-  })) as Array<{ id: number }>
+  })
+  const rows = readAs(rowIdsSchema, found, 'the replies about to be deleted')
   for (const { id } of rows) {
     const comment = await loadReplyComment(strapi, { id })
     if (comment === null || comment === undefined || comment.fediverseNoteRetracted === true)

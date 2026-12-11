@@ -6,5 +6,5 @@ import type { MicelioExtensions } from '@micelio/strapi-plugin-core/strapi-serve
  * Strapi does not order plugins, and the service exists from the start.
  */
 export function extensionsOf(strapi: Core.Strapi): MicelioExtensions {
-  return strapi.plugin('micelio').service('extensions') as MicelioExtensions
+  return strapi.plugin('micelio').service('extensions')
 }

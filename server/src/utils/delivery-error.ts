@@ -22,7 +22,7 @@ function messagesOf(error: unknown): string[] {
     return [`The inbox at ${error.inbox.host} answered HTTP ${error.statusCode}`]
   }
   // An `AggregateError` (one failure per inbox) carries its causes in `errors`.
-  const causes = (error as { errors?: unknown }).errors
+  const causes = 'errors' in error ? error.errors : undefined
   const nested = Array.isArray(causes) ? causes.slice(0, MAX_SUB_ERRORS).flatMap(messagesOf) : []
   return [error.message, ...nested]
 }

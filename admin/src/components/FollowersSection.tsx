@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useMessages } from '../messages'
 import { ActionRefused, usePost, useResource } from '../page-api'
-import { followerLabel, followerStatus, type Follower } from '../page-state'
+import { followerLabel, followersSchema, followerStatus, type Follower } from '../page-state'
 import { problemMessageId } from '../state'
 import { MANAGE_PERMISSION } from '../permissions'
 import { Section } from './Section'
@@ -14,7 +14,7 @@ export function FollowersSection() {
   const { t, date } = useMessages()
   const { toggleNotification } = useNotification()
   const { allowedActions } = useRBAC({ manage: [MANAGE_PERMISSION] })
-  const { resource, reload } = useResource<{ followers: Follower[] }>('/followers')
+  const { resource, reload } = useResource('/followers', followersSchema)
   const post = usePost()
   const [busy, setBusy] = useState<string | null>(null)
 

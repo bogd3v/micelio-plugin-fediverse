@@ -1,12 +1,15 @@
 import { createRequire } from 'node:module'
 
 import type { Core, Modules } from '@strapi/strapi'
+import type * as StrapiUtils from '@strapi/utils'
+import { z } from 'zod'
 
 import { SECTION_ATTRIBUTE } from '../constants/site-actor'
 import { FOLLOWER_UID, SITE_UID } from '../constants/uids'
 import type { FederationProblemCode } from '../types/federation-panel'
 import { actorSiteOf, listActorSites } from './actor-sites'
 import { sendProblem } from '../utils/problem'
+import { readAs } from '../utils/shape'
 import { inSite } from './sites'
 
 /** The codes of the two locks, which the HTTP layer answers as a `409` problem detail. */
@@ -27,7 +30,8 @@ const SITE_LOCK_ERROR = 'SiteLockedError'
 function applicationErrorClass(): new (message: string, details: object) => Error {
   const fromStrapi = createRequire(require.resolve('@strapi/strapi'))
   const fromCore = createRequire(fromStrapi.resolve('@strapi/core'))
-  return (fromCore('@strapi/utils') as typeof import('@strapi/utils')).errors.ApplicationError
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- `createRequire` types a required module as `any`; this is the core's own copy of `@strapi/utils`
+  return (fromCore('@strapi/utils') as typeof StrapiUtils).errors.ApplicationError
 }
 
 /**
@@ -41,15 +45,39 @@ function siteLockedError(code: SiteLockCode, message: string): Error {
   return error
 }
 
-interface ComponentWrite {
-  id?: number | string
-  [key: string]: unknown
-}
+/** A component as a write gives it: any fields, with the `id` of the instance it updates. */
+const componentWriteSchema = z.looseObject({ id: z.unknown().optional() })
 
-interface SiteWrite {
-  fediverse?: ComponentWrite | null
-  [SECTION_ATTRIBUTE]?: ComponentWrite | null
-}
+const siteWriteSchema = z.object({
+  fediverse: componentWriteSchema.nullish(),
+  [SECTION_ATTRIBUTE]: componentWriteSchema.nullish(),
+})
+
+/** The `params` of a `create` or an `update` of a site, as far as the locks read them. */
+const writeParamsSchema = z.object({
+  documentId: z.string().nullish(),
+  data: siteWriteSchema.nullish(),
+})
+
+type ComponentWrite = z.infer<typeof componentWriteSchema>
+type SiteWrite = z.infer<typeof siteWriteSchema>
+
+const usernameRowSchema = z
+  .object({ fediverse: z.object({ username: z.unknown().optional() }).nullish() })
+  .nullish()
+const identifierRowSchema = z
+  .object({ [SECTION_ATTRIBUTE]: z.object({ identifier: z.unknown().optional() }).nullish() })
+  .nullish()
+/** The body Strapi gives a refused write of a lock. */
+const lockedBodySchema = z.object({
+  error: z.object({
+    name: z.literal(SITE_LOCK_ERROR),
+    message: z.string().nullish(),
+    details: z.object({
+      code: z.enum(['username-locked', 'identifier-locked', 'identifier-taken']),
+    }),
+  }),
+})
 
 const IDENTIFIER_TAKEN =
   'Another site already has this actor identifier: each actor needs its own path'
@@ -84,7 +112,9 @@ function afterWrite(current: string, write: ComponentWrite | null, field: string
 export function siteLocks(strapi: Core.Strapi): Modules.Documents.Middleware.Middleware {
   return async (context, next) => {
     if (context.uid !== SITE_UID) return next()
-    const params = context.params as unknown as { documentId?: string; data?: SiteWrite }
+    if (context.action !== 'create' && context.action !== 'update') return next()
+    // Refused when it cannot be read: a write the locks cannot judge does not go through.
+    const params = readAs(writeParamsSchema, context.params, 'a write of a site')
     const data = params.data
     if (context.action === 'create') {
       // A new site cannot take an identifier another site has.
@@ -94,7 +124,7 @@ export function siteLocks(strapi: Core.Strapi): Modules.Documents.Middleware.Mid
       }
       return next()
     }
-    if (context.action !== 'update' || !data || !params.documentId) return next()
+    if (!data || !params.documentId) return next()
 
     if ('fediverse' in data && (await changesUsername(strapi, params.documentId, data))) {
       throw siteLockedError(
@@ -123,11 +153,12 @@ async function changesUsername(
   documentId: string,
   data: SiteWrite
 ): Promise<boolean> {
-  const row = (await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { documentId },
     populate: { fediverse: true },
     orderBy: { id: 'asc' },
-  })) as { fediverse?: { username?: unknown } | null } | null
+  })
+  const row = readAs(usernameRowSchema, found, 'the username of a site')
   const identifier = (await actorSiteOf(strapi, documentId))?.identifier ?? ''
   // What the handle is: the username, else the identifier (see `getActorUsername`).
   const before = blank(row?.fediverse?.username) || identifier
@@ -153,13 +184,14 @@ async function identifierVerdict(
 ): Promise<'ok' | 'changed' | 'taken'> {
   const sites = await listActorSites(strapi)
   const effective = sites.find((site) => site.documentId === documentId)?.identifier ?? null
-  const stored = documentId
-    ? ((await strapi.db.query(SITE_UID).findOne({
+  const found: unknown = documentId
+    ? await strapi.db.query(SITE_UID).findOne({
         where: { documentId },
         populate: { [SECTION_ATTRIBUTE]: true },
         orderBy: { id: 'asc' },
-      })) as { [SECTION_ATTRIBUTE]?: { identifier?: unknown } | null } | null)
+      })
     : null
+  const stored = readAs(identifierRowSchema, found, 'the identifier of a site')
   const current = blank(stored?.[SECTION_ATTRIBUTE]?.identifier)
   const after = afterWrite(current, data[SECTION_ATTRIBUTE] ?? null, 'identifier')
   if (current !== '' && after !== current) return 'changed'
@@ -187,10 +219,9 @@ export function mountSiteLockProblems(): (
 ) => Promise<void> {
   return async (ctx, next) => {
     await next()
-    const error = (ctx.body as { error?: { name?: string; message?: string; details?: unknown } })
-      ?.error
-    if (error?.name !== SITE_LOCK_ERROR) return
-    const code = (error.details as { code?: SiteLockCode } | undefined)?.code
-    if (code) sendProblem(ctx, 409, code, error.message ?? '')
+    const refused = lockedBodySchema.safeParse(ctx.body)
+    if (!refused.success) return
+    const { details, message } = refused.data.error
+    sendProblem(ctx, 409, details.code, message ?? '')
   }
 }

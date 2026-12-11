@@ -2,7 +2,7 @@ import { useIntl } from 'react-intl'
 
 import en from './translations/en.json'
 
-type MessageId = keyof typeof en
+const english: Record<string, string | undefined> = en
 
 /** The translator of the plugin's admin strings, with the English text as the default. */
 export interface Messages {
@@ -16,7 +16,7 @@ export interface Messages {
 export function useMessages(): Messages {
   const { formatMessage, formatDate } = useIntl()
   return {
-    t: (id, values) => formatMessage({ id, defaultMessage: en[id as MessageId] ?? id }, values),
+    t: (id, values) => formatMessage({ id, defaultMessage: english[id] ?? id }, values),
     date: (iso) => formatDate(iso, { dateStyle: 'medium', timeStyle: 'short' }),
   }
 }
