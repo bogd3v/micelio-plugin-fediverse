@@ -2,7 +2,7 @@
 
 Micelio's fediverse federation (ActivityPub) as a Strapi 5 plugin.
 
-This is the plugin that ran inside `micelio-cms` as `src/plugins/fediverse`, moved out of the CMS in the cut-over of ADR-0017. It is released on npm as `@micelio/strapi-plugin-fediverse` from `0.7.0`; this is the `0.7` line, which declares `"micelio": "0.7"` (the Micelio release line it belongs to). The release notes and the upgrade steps from the plugin inside `micelio-cms` are in [docs/operate/upgrade-0.7.md](docs/operate/upgrade-0.7.md).
+This is the plugin that ran inside `micelio-cms` as `src/plugins/fediverse`, moved out of the CMS in the cut-over of ADR-0017. It is released on npm as `@micelio/strapi-plugin-fediverse` from `0.7.0`; this is the `0.8` line, which declares `"micelio": "0.11"` (the Micelio release line of the core it supports). The release notes of `0.8` are in [docs/operate/upgrade-0.8.md](docs/operate/upgrade-0.8.md), and the upgrade steps from the plugin inside `micelio-cms` in [docs/operate/upgrade-0.7.md](docs/operate/upgrade-0.7.md).
 
 ## What it needs from the host
 
@@ -17,10 +17,10 @@ The plugin reads and writes content types it does not own, so a host provides th
 1. Install the package at an exact version, with the plugins it builds on (see above) already in the host:
 
    ```bash
-   npm install --save-exact @micelio/strapi-plugin-fediverse@0.7.3
+   npm install --save-exact @micelio/strapi-plugin-fediverse@0.8.0
    ```
 
-   The peer range of `@micelio/strapi-plugin-core` is `^0.2.0 || ^0.4.0 || ^0.5.0 || ^0.6.0`; the suites run on `0.6.0` and, by hand, on `0.5.0`, `0.4.0` and `0.2.0`.
+   The peer range of `@micelio/strapi-plugin-core` is `^0.2.0 || ^0.4.0 || ^0.5.0 || ^0.6.0 || ^0.7.0`; the suites run on `0.7.0` and, by hand, on `0.6.2`, `0.5.0`, `0.4.0` and `0.2.0`.
 
 2. List it in `config/plugins.ts` as always enabled. The plugin reads `FEDIVERSE_ENABLED` itself, so its admin code is bundled whatever the variable is when the admin is built:
 
