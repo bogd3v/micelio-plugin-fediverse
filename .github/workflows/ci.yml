@@ -24,7 +24,7 @@ jobs:
     if: ${{ github.event_name != 'schedule' }}
     permissions:
       contents: read
-    uses: bogd3v/micelio-engineering/.github/workflows/check.yml@28af85757e65b8660de131a24fa38aca2da9c1b5 # main
+    uses: bogd3v/micelio-engineering/.github/workflows/check.yml@786fb5022eabf1a5b137b9c7aac101915b2bd108 # main
     with:
       test-script: test:coverage
       unused: true
