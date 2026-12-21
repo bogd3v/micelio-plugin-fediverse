@@ -45,7 +45,7 @@ jobs:
       actions: read
       security-events: write
       id-token: write
-    uses: bogd3v/micelio-engineering/.github/workflows/scorecard.yml@28af85757e65b8660de131a24fa38aca2da9c1b5 # main
+    uses: bogd3v/micelio-engineering/.github/workflows/scorecard.yml@786fb5022eabf1a5b137b9c7aac101915b2bd108 # main
 
   postgres-suites:
     name: PostgreSQL suites
