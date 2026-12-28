@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: read
       issues: read
-    uses: bogd3v/micelio-engineering/.github/workflows/issue-ready.yml@d0ebe4c9a0a2d4c2c9408709ec05a8f03d45ce3d # main
+    uses: bogd3v/micelio-engineering/.github/workflows/issue-ready.yml@6cec4dfb1230c7b35b507902e7c3aa0913b63462 # main
     with:
       tools-ref: 1c8b550ff6389f3dd4f534ba3eda9291fc3b2b07
     secrets:
