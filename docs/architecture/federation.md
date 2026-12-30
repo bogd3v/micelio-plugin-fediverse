@@ -153,6 +153,10 @@ Three `GET /api/fediverse/articles/…` routes serve counts and a ranking, and t
 - `@logtape/logtape` (Fedify's logger, already installed through it; direct so the plugin's `configureSync` resolves the same package Fedify logs to)
 - `structured-field-values` (pinned exactly to the copy Fedify uses, for the `Signature-Input` check; see [RFC 9421 signatures must cover `content-digest`](#rfc-9421-signatures-must-cover-content-digest))
 
+#### Dependency overrides
+
+`overrides` in `package.json` replaces a version a dependency pins. Its `vite` entry, `~6.4.6`, keeps the lockfile out of the range of [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) (a critical advisory of Vite's development server, `>= 4.0.0, < 6.4.6`), which fails `npm audit --audit-level=critical` in CI. Two packages, both development only in this repository, pin a version in that range: `@strapi/strapi` 5.59.0 (`6.4.3`) and `@strapi/pack-up` 5.1.1 (`5.4.21`), which `strapi-plugin-comments` brings through its peer `@strapi/sdk-plugin`. The entry goes when neither does: raising `@strapi/strapi` alone is not enough. `test/dependency-overrides.test.ts` fails while the lockfile resolves a `vite` below `6.4.6`, when the entry is missing while a package pins one, and when it stays after none does. npm applies `overrides` only to the root project, so a host needs its own.
+
 ### Environment variables
 
 The variables, their defaults and what each does are in [operate/configure.md](../operate/configure.md#environment-variables). Two of them are contracts: `FEDIVERSE_ENABLED` and `FEDIVERSE_ACTOR_IDENTIFIER` ([Contracts that never change](#contracts-that-never-change)).
